@@ -4,6 +4,8 @@ All notable changes to `nvl/forms` are documented here.
 
 ## [Unreleased]
 
+## [7.4.1] - 2026-12-07
+
 ### Added
 
 - `FormReader::getPublic($form)` resolves a form only when it is active and inside its availability window, and otherwise throws `FormSubmissionRejectionException` with status 403. `FormSubmissions::submit` uses it.
@@ -25,6 +27,12 @@ All notable changes to `nvl/forms` are documented here.
 - The rate limiter no longer blocks an IP address and records a violation on its last allowed submission. `rate_limit_per_hour` submissions per window are allowed; only the next attempt is denied and blocked.
 - Rate-limit statistics count only live blocks, and `cleanupExpiredRecords()` and `cleanup_needed` include old rows whose block has expired, matching `FormRetention`.
 - The allowed-origin validation message is translated in English and Bulgarian instead of showing its translation key.
+
+<!-- NVL GENERATED CHANGES START -->
+### Changed
+
+- Waves 1-3 correctness, security, curl reuse, and skill fixes across 15 packages
+<!-- NVL GENERATED CHANGES END -->
 
 ## [7.4.0] - 2026-11-17
 
