@@ -38,7 +38,7 @@ test('submission attempts create reset block and deny atomically', function (): 
     $first = $service->consumeSubmissionAttempt($form, '198.51.100.1');
     $second = $service->consumeSubmissionAttempt($form, '198.51.100.1', 'https://consumer.test', 'Consumer/1.0', 'session-1');
     $third = $service->consumeSubmissionAttempt($form, '198.51.100.1');
-    expect($first->allowed)->toBeTrue()->and($first->submissionCount)->toBe(1)->and($second->allowed)->toBeTrue()->and($second->submissionCount)->toBe(2)->and($second->rateLimit?->is_blocked)->toBeTrue()->and($third->allowed)->toBeFalse()->and($third->retryAfterSeconds)->toBeGreaterThan(0)->and(FormAnalytic::query()->where('event_type', FormAnalyticEventType::RATE_LIMITED)->count())->toBe(1);
+    expect($first->allowed)->toBeTrue()->and($first->submissionCount)->toBe(1)->and($second->allowed)->toBeTrue()->and($second->submissionCount)->toBe(2)->and($second->rateLimit?->is_blocked)->toBeFalse()->and($third->allowed)->toBeFalse()->and($third->rateLimit?->is_blocked)->toBeTrue()->and($third->retryAfterSeconds)->toBeGreaterThan(0)->and(FormAnalytic::query()->where('event_type', FormAnalyticEventType::RATE_LIMITED)->count())->toBe(1);
     $expired = FormRateLimit::query()->create(['form_id' => $form->id, 'ip_address' => '198.51.100.2', 'submission_count' => 8, 'window_start' => now()->subHours(2), 'last_submission_at' => now()->subHours(2), 'is_blocked' => true, 'blocked_until' => now()->subMinute(), 'violation_count' => 1]);
     $reset = $service->consumeSubmissionAttempt($form, $expired->ip_address);
     expect($reset->allowed)->toBeTrue()->and($reset->submissionCount)->toBe(1)->and($expired->refresh()->is_blocked)->toBeFalse()->and($expired->blocked_until)->toBeNull();
@@ -60,4 +60,41 @@ test('operators can explicitly block unblock whitelist and inspect statistics', 
     expect($rateLimit->refresh()->is_blocked)->toBeFalse()->and($service->cleanupExpiredRecords())->toBe(1);
     $service->whitelistIpAddress($form, $rateLimit->ip_address);
     expect($rateLimit->fresh())->toBeNull();
+});
+
+test('the configured number of submissions per window never blocks or records a violation', function (): void {
+    $form = Form::factory()->create(['enable_rate_limiting' => true, 'rate_limit_per_hour' => 10]);
+    $service = app(FormRateLimitService::class);
+    $attempts = [];
+    for ($attempt = 1; $attempt <= 10; $attempt++) {
+        $attempts[] = $service->consumeSubmissionAttempt($form, '198.51.100.20')->allowed;
+    }
+    $rateLimit = FormRateLimit::query()->where('form_id', $form->id)->where('ip_address', '198.51.100.20')->sole();
+    expect($attempts)->each->toBeTrue()
+        ->and($rateLimit->is_blocked)->toBeFalse()
+        ->and($rateLimit->violation_count)->toBe(0)
+        ->and($service->isRateLimited($form, '198.51.100.20'))->toBeTrue()
+        ->and(FormAnalytic::query()->where('event_type', FormAnalyticEventType::RATE_LIMITED)->count())->toBe(0);
+
+    Carbon::setTestNow(now()->addHour()->addSecond());
+    expect($service->consumeSubmissionAttempt($form, '198.51.100.20')->allowed)->toBeTrue()
+        ->and($rateLimit->refresh()->violation_count)->toBe(0);
+});
+
+test('expired blocks are neither counted as blocked nor retained by rate cleanup', function (): void {
+    config()->set('nvl-forms.security.ip_blocking.cleanup_after_days', 7);
+    $form = Form::factory()->create(['enable_rate_limiting' => true]);
+    $row = static fn (string $ip, array $attributes): FormRateLimit => FormRateLimit::query()->create([...['form_id' => $form->id, 'ip_address' => $ip, 'submission_count' => 1, 'window_start' => now()->subDays(8), 'last_submission_at' => now()->subDays(8), 'is_blocked' => false, 'blocked_until' => null, 'violation_count' => 1], ...$attributes]);
+    $expiredOld = $row('203.0.113.10', ['is_blocked' => true, 'blocked_until' => now()->subDays(7)]);
+    $liveOld = $row('203.0.113.11', ['is_blocked' => true, 'blocked_until' => now()->addHour()]);
+    $indefiniteOld = $row('203.0.113.12', ['is_blocked' => true, 'blocked_until' => null]);
+    $row('203.0.113.13', ['is_blocked' => true, 'blocked_until' => now()->subMinute(), 'window_start' => now()->subMinutes(30), 'created_at' => now()]);
+    $statistics = app(FormRateLimitStatisticsService::class);
+
+    expect($statistics->getGlobalStatistics())->toMatchArray(['total_blocked_ips' => 2, 'cleanup_needed' => 1])
+        ->and($statistics->getFormStatistics($form)['blocked_ips'])->toBe(2)
+        ->and(app(FormRateLimitService::class)->cleanupExpiredRecords())->toBe(1)
+        ->and($expiredOld->fresh())->toBeNull()
+        ->and($liveOld->fresh())->not->toBeNull()
+        ->and($indefiniteOld->fresh())->not->toBeNull();
 });

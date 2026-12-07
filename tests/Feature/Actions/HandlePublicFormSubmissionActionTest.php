@@ -212,3 +212,19 @@ test('public submission honors an interface-only configured spam detector', func
     }
     expect($handlerCalls)->toBe(0);
 })->with(['entry scoring' => [Resolvement::ENTRIES, false], 'custom scoring' => [Resolvement::CUSTOM, false], 'entry honeypot' => [Resolvement::ENTRIES, true], 'custom honeypot' => [Resolvement::CUSTOM, true]]);
+test('spam scored entries are kept for review without delivering host entry callbacks', function (): void {
+    $form = Form::factory()->create(['handle' => 'spam-callback', 'resolvement' => Resolvement::ENTRIES, 'enable_honeypot' => false, 'enable_rate_limiting' => false, 'restrict_public_access' => false, 'require_csrf' => false]);
+    $callbackEntries = [];
+    app(EntryCallbackRegistry::class)->register($form->handle, function (Form $form, FormEntry $entry) use (&$callbackEntries): void {
+        $callbackEntries[] = $entry->id;
+    });
+    $protection = ['origin' => 'https://example.com', 'ipAddress' => '192.0.2.90', 'userAgent' => 'Mozilla/5.0'];
+    $legitimate = app(FormSubmissions::class)->submit($form, ['body' => 'A genuine enquiry.'], $protection);
+    config()->set('nvl-forms.security.spam_protection.score_thresholds', ['block' => 10, 'flag' => 5]);
+    $spam = app(FormSubmissions::class)->submit($form, ['body' => 'BUY NOW casino bitcoin click here http://a http://b http://c'], $protection);
+
+    expect($spam)->toBeInstanceOf(FormEntry::class)
+        ->and($spam->is_spam)->toBeTrue()
+        ->and(FormEntry::query()->whereKey($spam->id)->exists())->toBeTrue()
+        ->and($callbackEntries)->toBe([$legitimate->id]);
+});

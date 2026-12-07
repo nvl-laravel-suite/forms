@@ -45,7 +45,7 @@ $form = $forms->create([
         'name' => 'Contact',
         'sections' => [['title' => 'Your message']],
     ]],
-    'allowedOrigins' => ['https://www.example.com'],
+    'allowedOrigins' => ['www.example.com', '*.example.org'],
 ], $manager);
 $form = $forms->update($form, [
     'expected_revision' => $form->revision,
@@ -61,6 +61,8 @@ Update also requires `expected_revision`; ownership, actor and counter fields ar
 
 Patch translations by default. `translation_mode='replace'` removes omitted locale
 rows; keep arbitrary nested locale content intact when mapping a consumer DTO.
+`allowedOrigins` entries are host expressions without a scheme or path:
+`www.example.com`, `*.example.com`, `example.com:8443` or `example.com/*`.
 `allowedOrigins=null` clears the list. Omitted update attributes retain their values;
 nullable attributes clear only where validation permits null. CORS settings are a
 closed map: `policy`, `allowCredentials`, `allowWildcards`, `maxAge`, `allowedMethods`,
@@ -72,7 +74,10 @@ fresh Form models with relevant translations/origins, rather than transport payl
 
 ## Public submission and retry
 
-Resolve a form with `FormReader::get`; use `schema` for its native validation schema.
+Resolve a form for anonymous clients with `FormReader::getPublic`; it throws
+`FormSubmissionRejectionException` (403) unless the form is active and inside its
+availability window. `schema` applies the same rule. `FormReader::get` resolves any
+status and is for host flows that decide availability themselves.
 The consumer controls public render payloads and headers. Availability and all
 submission protections are enforced by the complete submission operation.
 
@@ -105,8 +110,10 @@ Protection accepts `origin`, `ipAddress`, `userAgent`, `sessionId`, `session`,
 The host derives these facts from its transport; never copy an arbitrary request
 map into protection. Origin must be a canonical HTTP(S) origin, not a path-bearing
 referrer. Timing comes from a verified token, never `trustedFormLoadTime` input.
-`PublicFormTokenService::issue($form, $expiresAt, $site)` takes an explicit expiry;
-respect `nvl-forms.public.token_ttl_minutes` when choosing it in a host render flow.
+`PublicFormTokenService::issue($form, site: $site)` signs a token only for a publicly
+available form. Its lifetime is `nvl-forms.public.token_ttl_minutes` (default 15); an
+explicit `$expiresAt` may shorten it but is capped to it, and validation rejects
+tokens signed with a longer lifetime.
 
 Keep one retry key for the same form and payload. A matching replay returns the
 existing entry/receipt; a different payload cannot reuse that key. Registration
@@ -138,14 +145,21 @@ Owned public flows use `registerOwnership($handle, $callbackClass)` and
 and re-enters verified original site/generation context. Callback context is an
 array, not an HTTP Request. Delivery follows outer commit, and callback failure
 cannot roll back the committed entry. Callbacks do not promise crash durability.
+An entry stored with `is_spam=true` delivers no callbacks, now or after
+`markLegitimate`; the custom path rejects the same spam score with 422.
 
 ## Entries, analytics and safe delivery
 
 `FormEntries` owns reads/listing, content updates, spam/legitimate changes, flags,
 redaction, anonymization, export and deletion. Its update allowlist is `subject`,
 `email`, `firstName`, `lastName`, `phone`, `address`, `body`, `submissionData`.
-Redaction accepts only documented identifying content columns; anonymization
-also clears security flags and marks the stored privacy timestamps. Preserve host
+Redaction accepts only documented identifying content columns and also clears
+their derived copies: the payload digest for content, the raw user agent in
+`security_flags`, and request metadata on the linked analytics event. Anonymization
+also clears security flags, the payload digest, the registration fingerprint and a
+matching custom receipt fingerprint, then marks the stored privacy timestamps.
+Anonymized entries reject `update`. Changing an email through `update` recomputes
+the keyed registration fingerprint and rejects an email already registered. Preserve host
 retention policy and counters; never replace these with direct model deletes.
 
 `FormReader::details/paginate/search/options/suggestions/analytics/summary` are

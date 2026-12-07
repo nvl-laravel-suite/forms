@@ -16,6 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Nvl\Forms\Enums\FormAnalyticEventType;
 use Nvl\Forms\Exceptions\FormException;
+use Nvl\Forms\Exceptions\FormSubmissionRejectionException;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormEntry;
 use Nvl\Forms\Ownership\FormsOwnership;
@@ -35,7 +36,10 @@ final class FormReader
     public function __construct(private readonly OwnershipBoundary $boundary) {}
 
     /**
-     * Execute the form retrieval for rendering.
+     * Resolve a form by UUID or handle in any status, inside the ownership boundary.
+     *
+     * This lookup applies no publication rule. Use getPublic() for render, schema and
+     * token flows that serve anonymous clients.
      *
      * Accepts a pre-loaded Form instance to avoid redundant queries
      * when the model was already resolved by middleware.
@@ -57,6 +61,25 @@ final class FormReader
         $form = $query->firstOrFail();
         $form->loadMissing(['allowedOrigins', 'translations']);
         $this->boundary->assertRecord($form, 'forms.forms');
+
+        return $form;
+    }
+
+    /**
+     * Resolve a form for anonymous clients: active and inside its availability window.
+     *
+     * @param  Form|string  $formIdentifier  Form model, ID, or handle
+     * @return Form Publicly available form with loaded relationships
+     *
+     * @throws ModelNotFoundException If the form cannot be resolved
+     * @throws FormSubmissionRejectionException With status 403 when the form is not publicly available now
+     */
+    public function getPublic(Form|string $formIdentifier): Form
+    {
+        $form = $this->get($formIdentifier);
+        if (! $form->isPubliclyAvailableNow()) {
+            throw new FormSubmissionRejectionException(message: (string) trans('nvl-forms::forms/messages.api.form_unavailable'), statusCode: 403);
+        }
 
         return $form;
     }
@@ -155,14 +178,16 @@ final class FormReader
     }
 
     /**
-     * Execute the validation schema generation.
+     * Execute the validation schema generation for a publicly available form.
      *
      * @param  string  $formIdentifier  Form ID or handle
      * @return array<string,mixed> Public validation schema
+     *
+     * @throws FormSubmissionRejectionException With status 403 when the form is not publicly available now
      */
     public function schema(string $formIdentifier): array
     {
-        $form = $this->get($formIdentifier);
+        $form = $this->getPublic($formIdentifier);
         $rules = FormSubmissions::fieldRules();
         $fields = [];
         $normalizedRules = [];

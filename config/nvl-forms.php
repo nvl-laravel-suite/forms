@@ -46,10 +46,6 @@ return [
     ],
 
     'security' => [
-        'rate_limit' => [
-            'max_attempts' => 10,
-            'decay_minutes' => 1,
-        ],
         'rate_limiting' => [
             'block_duration_minutes' => [
                 1 => 15,

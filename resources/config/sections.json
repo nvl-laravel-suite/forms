@@ -24,8 +24,6 @@
                 "retention.batch_size",
                 "public.token_ttl_minutes",
                 "security.ip_blocking.cleanup_after_days",
-                "security.rate_limit.decay_minutes",
-                "security.rate_limit.max_attempts",
                 "security.rate_limiting.block_duration_minutes",
                 "security.spam_protection.honeypot.field_names",
                 "security.spam_protection.min_submission_time",

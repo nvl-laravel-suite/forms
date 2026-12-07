@@ -38,16 +38,14 @@ final class CustomSubmissionReceiptService
     ): CustomSubmissionClaim {
         $this->boundary->assertRecord($form, 'forms.forms');
         $email = $payload['email'] ?? null;
-        $fingerprint = $this->registrationFingerprint->resolve(
-            $form,
-            is_string($email) ? $email : null,
-            $sessionId,
-        );
+        $email = is_string($email) ? $email : null;
+        $fingerprint = $this->registrationFingerprint->resolve($form, $email, $sessionId);
+        $fingerprints = $fingerprint === null ? [] : $this->registrationFingerprint->candidates($email, $sessionId);
 
         $payloadDigest = $this->payloadDigest($payload);
 
         try {
-            return $form->getConnection()->transaction(function () use ($form, $idempotencyKey, $fingerprint, $payloadDigest): CustomSubmissionClaim {
+            return $form->getConnection()->transaction(function () use ($form, $idempotencyKey, $fingerprint, $fingerprints, $payloadDigest): CustomSubmissionClaim {
                 if ($idempotencyKey !== null) {
                     $existing = $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
                         ->where('form_id', $form->getKey())
@@ -60,10 +58,10 @@ final class CustomSubmissionReceiptService
                     }
                 }
 
-                if ($fingerprint !== null) {
+                if ($fingerprints !== []) {
                     $duplicate = $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
                         ->where('form_id', $form->getKey())
-                        ->where('registration_fingerprint', $fingerprint)
+                        ->whereIn('registration_fingerprint', $fingerprints)
                         ->lockForUpdate()
                         ->first();
 
@@ -86,7 +84,7 @@ final class CustomSubmissionReceiptService
             return $this->resolveConcurrentClaim(
                 $form,
                 $idempotencyKey,
-                $fingerprint,
+                $fingerprints,
                 $payloadDigest,
             );
         }
@@ -156,11 +154,13 @@ final class CustomSubmissionReceiptService
 
     /**
      * Resolve a concurrent insert against one of the receipt uniqueness constraints.
+     *
+     * @param  list<string>  $fingerprints  Accepted stored forms of the registration identity
      */
     private function resolveConcurrentClaim(
         Form $form,
         ?string $idempotencyKey,
-        ?string $fingerprint,
+        array $fingerprints,
         string $payloadDigest,
     ): CustomSubmissionClaim {
         if ($idempotencyKey !== null) {
@@ -174,9 +174,9 @@ final class CustomSubmissionReceiptService
             }
         }
 
-        if ($fingerprint !== null && $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
+        if ($fingerprints !== [] && $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
             ->where('form_id', $form->getKey())
-            ->where('registration_fingerprint', $fingerprint)
+            ->whereIn('registration_fingerprint', $fingerprints)
             ->exists()) {
             $this->throwDuplicateRegistration();
         }

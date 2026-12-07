@@ -6,6 +6,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
+use Nvl\Forms\Enums\FormStatus;
 use Nvl\Forms\Enums\FormSubmissionReceiptState;
 use Nvl\Forms\Exceptions\FormException;
 use Nvl\Forms\Exceptions\FormSubmissionRejectionException;
@@ -14,6 +15,7 @@ use Nvl\Forms\Models\FormEntry;
 use Nvl\Forms\Models\FormSubmissionReceipt;
 use Nvl\Forms\Services\CustomSubmissionReceiptService;
 use Nvl\Forms\Services\EntryCallbackRegistry;
+use Nvl\Forms\Services\FormReader;
 use Nvl\Forms\Services\PublicFormTokenService;
 use Nvl\Forms\Tests\Fixtures\Consumer\FormSubmissionContext;
 use Nvl\Forms\Tests\Fixtures\Consumer\Services\RequestOriginResolver;
@@ -132,4 +134,42 @@ test('entry callback registry supports contracts container callbacks callables a
     $registry->clear();
     $registry->dispatch($form, $entry, formSubmissionContext($request)->toArray());
     expect(FormsTestContractCallback::$calls)->toBe(1);
+});
+test('public resolution schema and token issuance require a publicly available form', function (array $attributes): void {
+    $form = Form::factory()->create(['handle' => 'not-public-form', ...$attributes]);
+    $reader = app(FormReader::class);
+    $unavailable = fn (FormSubmissionRejectionException $exception) => expect($exception->statusCode())->toBe(403);
+
+    expect($reader->get('not-public-form')->id)->toBe($form->id)
+        ->and(fn () => $reader->getPublic('not-public-form'))->toThrow($unavailable)
+        ->and(fn () => $reader->schema('not-public-form'))->toThrow($unavailable)
+        ->and(fn () => app(PublicFormTokenService::class)->issue($form))->toThrow($unavailable);
+})->with([
+    'draft' => [['status' => FormStatus::DRAFT]],
+    'archived' => [['status' => FormStatus::ARCHIVED]],
+    'outside window' => [['status' => FormStatus::ACTIVE, 'date_restricted' => true, 'available_from' => '2026-09-01 00:00:00', 'available_until' => null]],
+]);
+test('public resolution returns an active form inside its availability window', function (): void {
+    $form = Form::factory()->create(['handle' => 'public-form', 'status' => FormStatus::ACTIVE]);
+    expect(app(FormReader::class)->getPublic('public-form')->id)->toBe($form->id)
+        ->and(app(FormReader::class)->schema('public-form')['formId'])->toBe($form->id);
+});
+test('public token lifetime is capped and defaulted by the configured ttl', function (): void {
+    config()->set('nvl-forms.public.token_ttl_minutes', 15);
+    $form = Form::factory()->create(['handle' => 'ttl-form']);
+    $service = app(PublicFormTokenService::class);
+    $payload = static fn (string $token): array => json_decode(base64_decode(strtr(explode('.', $token)[0], '-_', '+/')), true, flags: JSON_THROW_ON_ERROR);
+    $capped = $service->issue($form, now()->addYear());
+    $default = $service->issue($form);
+    expect($payload($capped)['exp'] - $payload($capped)['iat'])->toBe(900)
+        ->and($payload($default)['exp'] - $payload($default)['iat'])->toBe(900)
+        ->and($payload($service->issue($form, now()->addMinutes(5)))['exp'])->toBe(now()->addMinutes(5)->timestamp);
+
+    $key = (string) config('app.key');
+    $keyBytes = base64_decode(substr($key, 7), true);
+    $encoded = rtrim(strtr(base64_encode(json_encode(['v' => 2, 'site' => 'default', 'form_id' => $form->id, 'iat' => now()->timestamp, 'exp' => now()->addYear()->timestamp, 'nonce' => 'long-lived'], JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+    $longLived = $encoded.'.'.rtrim(strtr(base64_encode(hash_hmac('sha256', $encoded, (string) $keyBytes, true)), '+/', '-_'), '=');
+    expect($service->validate($longLived, $form))->toBeFalse()
+        ->and($service->issuedAt($longLived, $form))->toBeNull()
+        ->and($service->validate($capped, $form))->toBeTrue();
 });

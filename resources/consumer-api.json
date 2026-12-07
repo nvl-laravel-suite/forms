@@ -827,6 +827,7 @@
                 "analytics",
                 "details",
                 "get",
+                "getPublic",
                 "options",
                 "paginate",
                 "schema",

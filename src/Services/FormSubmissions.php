@@ -79,10 +79,7 @@ final class FormSubmissions
                 throw new FormException('Owned public submission requires registerOwnership callbacks with immutable owner facts.');
             }
         }
-        $form = app(FormReader::class)->get($formIdentifier);
-        if (! $form->isPubliclyAvailableNow()) {
-            throw new FormSubmissionRejectionException(message: (string) trans('nvl-forms::forms/messages.api.form_unavailable'), statusCode: 403);
-        }
+        $form = app(FormReader::class)->getPublic($formIdentifier);
         $this->validateProtection($form, $context);
         if (($form->resolvement ?? Resolvement::ENTRIES) === Resolvement::CUSTOM) {
             return $this->executeCustomSubmission($form, $data, $context);
@@ -140,6 +137,9 @@ final class FormSubmissions
     /**
      * Execute a standard entry-based submission.
      *
+     * Spam-scored entries are kept for review and returned like other entries, but
+     * committed entry callbacks are delivered only for entries not classified as spam.
+     *
      * @param  Form  $form  Target form
      * @param  SubmissionFields  $data  Validated submission payload
      * @param  Protection  $context  Request-derived submission context
@@ -150,7 +150,7 @@ final class FormSubmissions
     {
         $entryData = $this->prepare($form, $data, $context);
         $entry = $this->createEntry($entryData, $context['ipAddress'], $context['userAgent'], $context['sessionId'], $context['actor'], $context['idempotency_key'], $this->tokenService->issuedAt($context['publicToken'], $form, $context['publicSite']));
-        if (! $entry->isIdempotentReplay()) {
+        if (! $entry->isIdempotentReplay() && ! $entry->is_spam) {
             $commits = $this->container->make(ConnectionCommitCallbacks::class);
             if (FormsOwnership::declared()) {
                 $site = OwnerSiteContext::require();
@@ -260,7 +260,7 @@ final class FormSubmissions
                 } catch (FormSubmissionRejectionException $exception) {
                     return ['form' => $form, 'is_spam' => false, 'rejection_exception' => $exception];
                 }
-                if ($registrationFingerprint !== null && $this->boundary->query(FormEntry::query(), 'forms.entries')->where('form_id', $form->getKey())->where('registration_fingerprint', $registrationFingerprint)->exists()) {
+                if ($registrationFingerprint !== null && $this->boundary->query(FormEntry::query(), 'forms.entries')->where('form_id', $form->getKey())->whereIn('registration_fingerprint', $this->registrationFingerprint->candidates($email, $sessionId))->exists()) {
                     return ['form' => $form, 'is_spam' => false, 'rejection_exception' => $this->duplicateRegistration()];
                 }
                 $submissionData = $data['submissionData'] ?? [];
@@ -293,7 +293,7 @@ final class FormSubmissions
             $form = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->whereKey($data['formId'])->firstOrFail();
             $email = ($data['email'] ?? null);
             $registrationFingerprint = $this->registrationFingerprint->resolve($form, $email, $sessionId);
-            if ($registrationFingerprint !== null && $this->boundary->query(FormEntry::query(), 'forms.entries')->where('form_id', $form->getKey())->where('registration_fingerprint', $registrationFingerprint)->exists()) {
+            if ($registrationFingerprint !== null && $this->boundary->query(FormEntry::query(), 'forms.entries')->where('form_id', $form->getKey())->whereIn('registration_fingerprint', $this->registrationFingerprint->candidates($email, $sessionId))->exists()) {
                 throw $this->duplicateRegistration();
             }
             throw $exception;
@@ -378,10 +378,10 @@ final class FormSubmissions
                 $entry->save();
             }
             if ($spamDetection['is_spam']) {
-                $form = $this->spamRejectionRecorder->record(form: $form, reason: 'spam_score', score: $spamDetection['score'], flags: $spamDetection['flags'], channel: 'entries', origin: $submittedFrom, ipAddress: $ipAddress, userAgent: $userAgent, sessionId: $sessionId);
+                $form = $this->spamRejectionRecorder->record(form: $form, reason: 'spam_score', score: $spamDetection['score'], flags: $spamDetection['flags'], channel: 'entries', origin: $submittedFrom, ipAddress: $ipAddress, userAgent: $userAgent, sessionId: $sessionId, entryId: $entry->identifier());
             } else {
                 // Legitimate submission: update counters and analytics
-                $form = app(FormAnalytics::class)->submission($form, $submittedFrom, $ipAddress, $userAgent, $sessionId);
+                $form = app(FormAnalytics::class)->submission($form, $submittedFrom, $ipAddress, $userAgent, $sessionId, $entry->identifier());
             }
             // Ensure the entry has the minimal parent loaded for further logging
             $entry->loadMissing('form:'.FormsOwnership::formRelationSelect());

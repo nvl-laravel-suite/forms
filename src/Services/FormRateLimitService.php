@@ -50,7 +50,7 @@ final class FormRateLimitService implements FormRateLimiter
      *
      * @param  Form  $form  The form to check
      * @param  string  $ipAddress  IP address to check
-     * @return bool True when the IP is currently blocked or has exceeded the hourly limit
+     * @return bool True when the IP is currently blocked or has no submission left in the current window
      */
     public function isRateLimited(Form $form, string $ipAddress): bool
     {
@@ -81,6 +81,10 @@ final class FormRateLimitService implements FormRateLimiter
 
     /**
      * Atomically consume a submission attempt and decide if it may continue.
+     *
+     * The form's `rate_limit_per_hour` submissions are allowed per one-hour window.
+     * Only an attempt beyond that limit is denied, blocks the IP address with an
+     * escalating duration and records a violation.
      *
      * @param  Form  $form  The form receiving the submission
      * @param  string  $ipAddress  IP address of the submitter
@@ -135,15 +139,10 @@ final class FormRateLimitService implements FormRateLimiter
                 );
             }
 
-            $newSubmissionCount = (int) $rateLimit->submission_count + 1;
             $rateLimit->forceFill([
-                'submission_count' => $newSubmissionCount,
+                'submission_count' => (int) $rateLimit->submission_count + 1,
                 'last_submission_at' => now(),
             ])->save();
-
-            if ($newSubmissionCount >= $this->maxAttemptsPerHour($form)) {
-                $this->applyBlock($form, $rateLimit, null, $origin, $userAgent, $sessionId);
-            }
 
             return FormRateLimitAttemptResult::allowed($rateLimit);
         }, 3);
@@ -154,8 +153,8 @@ final class FormRateLimitService implements FormRateLimiter
     /**
      * Record a submission attempt and auto-block the IP if the limit is exceeded.
      *
-     * Increments the submission counter atomically and triggers a block with
-     * escalating duration when the threshold is crossed.
+     * Increments the submission counter atomically. An attempt beyond the hourly
+     * limit is not counted and triggers a block with escalating duration.
      *
      * @param  Form  $form  The form receiving the submission
      * @param  string  $ipAddress  IP address of the submitter

@@ -39,8 +39,8 @@ final class RouteServiceProvider extends ServiceProvider
             return;
         }
         $limiter = static function (Request $request): Limit {
-            $maxAttempts = FormsConfiguration::positiveInteger('nvl-forms.security.rate_limit.max_attempts', 10);
-            $decayMinutes = FormsConfiguration::positiveInteger('nvl-forms.security.rate_limit.decay_minutes', 1);
+            $maxAttempts = FormsConfiguration::positiveInteger('nvl-forms.routes.public.throttle.max_attempts', 10);
+            $decayMinutes = FormsConfiguration::positiveInteger('nvl-forms.routes.public.throttle.decay_minutes', 1);
 
             return Limit::perMinute($maxAttempts, $decayMinutes)->by($request->user()?->id ?: $request->ip());
         };

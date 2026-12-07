@@ -4,6 +4,28 @@ All notable changes to `nvl/forms` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `FormReader::getPublic($form)` resolves a form only when it is active and inside its availability window, and otherwise throws `FormSubmissionRejectionException` with status 403. `FormSubmissions::submit` uses it.
+- `PublicFormTokenService::issue()` accepts an omitted expiry and then uses `nvl-forms.public.token_ttl_minutes`.
+
+### Changed
+
+- `FormReader::schema()` and `PublicFormTokenService::issue()` require a publicly available form. Draft, paused, archived and out-of-window forms throw `FormSubmissionRejectionException` with status 403 instead of returning their schema or a signed token. `FormReader::get()` still resolves any status for host flows that apply their own availability decision.
+- Public token lifetimes are capped by `nvl-forms.public.token_ttl_minutes`. A later explicit expiry is shortened to that lifetime, and validation rejects tokens signed with a longer lifetime.
+- Registration fingerprints are stored as an HMAC derived from `app.key` instead of an unkeyed SHA-256 of the email or session. Duplicate checks still match fingerprints stored by earlier releases and those derived from `app.previous_keys`.
+- Spam-scored entries are still stored with `is_spam=true` and returned, but no longer deliver `EntryCallbackRegistry` callbacks. The custom-handler path keeps rejecting the same score with 422.
+- Removed the unread `security.rate_limit.max_attempts` and `security.rate_limit.decay_minutes` defaults. Per-form submission limits use `rate_limit_per_hour`; HTTP throttling stays consumer-owned.
+
+### Fixed
+
+- `FormEntries::anonymize()` also clears the registration fingerprint and payload digest, the fingerprint of a custom receipt for the same registrant on the form, and the IP address, user agent and session of the linked submission or spam analytics event.
+- `FormEntries::redact()` clears the copies derived from redacted fields: the payload digest for content fields, the raw user agent in `security_flags.suspicious_user_agent`, and request metadata on the linked analytics event. An email or session redaction rewrites a legacy unkeyed fingerprint in keyed form.
+- `FormEntries::update()` rejects anonymized entries with `FormException`, and an email change recomputes the registration fingerprint and rejects an email already registered on the form with `ValidationException`.
+- The rate limiter no longer blocks an IP address and records a violation on its last allowed submission. `rate_limit_per_hour` submissions per window are allowed; only the next attempt is denied and blocked.
+- Rate-limit statistics count only live blocks, and `cleanupExpiredRecords()` and `cleanup_needed` include old rows whose block has expired, matching `FormRetention`.
+- The allowed-origin validation message is translated in English and Bulgarian instead of showing its translation key.
+
 ## [7.4.0] - 2026-11-17
 
 ### Changed

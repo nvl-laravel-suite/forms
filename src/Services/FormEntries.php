@@ -12,6 +12,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Facades\Cache;
@@ -19,16 +20,20 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Nvl\Forms\Contracts\FormEntryDeletionPolicy;
 use Nvl\Forms\Contracts\FormEntryPrivacyPolicy;
+use Nvl\Forms\Enums\FormAnalyticEventType;
 use Nvl\Forms\Events\FormChanged;
 use Nvl\Forms\Events\FormEntryChanged;
 use Nvl\Forms\Exceptions\FormException;
 use Nvl\Forms\Exceptions\FormOwnershipException;
 use Nvl\Forms\Exceptions\FormRetentionPredicateChanged;
 use Nvl\Forms\Models\Form;
+use Nvl\Forms\Models\FormAnalytic;
 use Nvl\Forms\Models\FormEntry;
+use Nvl\Forms\Models\FormSubmissionReceipt;
 use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Forms\Support\FormIdentifier;
 use Nvl\Forms\Support\SubmissionText;
@@ -44,7 +49,7 @@ use Throwable;
  */
 final class FormEntries
 {
-    public function __construct(private readonly FormEntryDeletionPolicy $deletionPolicy, private DomainEventDispatcher $domainEvents, private FormEntryPrivacyPolicy $privacyPolicy, private readonly FormEntryExportService $exportService, private readonly OwnershipBoundary $ownership) {}
+    public function __construct(private readonly FormEntryDeletionPolicy $deletionPolicy, private DomainEventDispatcher $domainEvents, private FormEntryPrivacyPolicy $privacyPolicy, private readonly FormEntryExportService $exportService, private readonly OwnershipBoundary $ownership, private readonly FormRegistrationFingerprint $registrationFingerprint) {}
 
     /**
      * Execute the form entry deletion.
@@ -161,7 +166,20 @@ final class FormEntries
 
     private const array REDACTABLE = ['subject', 'email', 'first_name', 'last_name', 'phone', 'address', 'body', 'submission_data', 'ip_address', 'user_agent', 'session_id'];
 
+    /** Submitted content covered by the stored idempotency payload digest. */
+    private const array DIGESTED_CONTENT = ['subject', 'email', 'first_name', 'last_name', 'phone', 'address', 'body', 'submission_data'];
+
+    /** Request metadata also recorded on the entry's submission or spam analytics event. */
+    private const array REQUEST_METADATA = ['ip_address', 'user_agent', 'session_id'];
+
     /**
+     * Clear allowlisted fields and the copies derived from them.
+     *
+     * Redacting content clears the payload digest; redacting the user agent also replaces
+     * its copy in security flags; redacting request metadata clears it on the linked
+     * analytics event. An email or session redaction keeps registration uniqueness through
+     * the keyed fingerprint, rewriting a legacy unkeyed fingerprint in keyed form.
+     *
      * @param  list<string>  $fields
      */
     public function redact(FormEntry|string $entry, array $fields, ?Authenticatable $actor = null): FormEntry
@@ -177,6 +195,19 @@ final class FormEntries
             $this->privacyPolicy->authorize('redact', $model, $actor);
             $attributes = array_fill_keys($fields, null);
             $attributes['redacted_at'] = now();
+            if (array_intersect($fields, self::DIGESTED_CONTENT) !== []) {
+                $attributes['payload_digest'] = null;
+            }
+            if (in_array('user_agent', $fields, true)) {
+                $attributes['security_flags'] = $this->withoutCopiedUserAgent($model->security_flags);
+            }
+            if ($model->registration_fingerprint !== null && array_intersect($fields, ['email', 'session_id']) !== []) {
+                $fingerprints = $this->registrationFingerprint->candidates($model->email, $model->session_id);
+                if (in_array($model->registration_fingerprint, $fingerprints, true)) {
+                    $attributes['registration_fingerprint'] = $fingerprints[0];
+                }
+            }
+            $this->scrubLinkedAnalytics($model, array_values(array_intersect(self::REQUEST_METADATA, $fields)));
             $model->forceFill($attributes)->save();
             $this->domainEvents->dispatch(FormEntryChanged::for($model->form, $model, 'redacted', $actor, ['field_count' => count($fields)]), $model->getConnection());
 
@@ -186,6 +217,14 @@ final class FormEntries
         return $updated;
     }
 
+    /**
+     * Remove every identifying value of the entry and the copies derived from it.
+     *
+     * Clears content, request metadata, security flags, the payload digest and the
+     * registration fingerprint, neutralizes a custom receipt holding the same
+     * registration fingerprint on the form, and clears request metadata on the linked
+     * analytics event. The registrant is no longer recognized as already registered.
+     */
     public function anonymize(FormEntry|string $entry, ?Authenticatable $actor = null): FormEntry
     {
         $actor = FormManagement::authorize($actor);
@@ -193,13 +232,71 @@ final class FormEntries
             $entryId = FormIdentifier::of($entry, FormEntry::class);
             $model = FormEntry::query()->with('form')->lockForUpdate()->findOrFail($entryId);
             $this->privacyPolicy->authorize('anonymize', $model, $actor);
-            $model->forceFill(['subject' => null, 'email' => null, 'first_name' => null, 'last_name' => null, 'phone' => null, 'address' => null, 'body' => null, 'submission_data' => null, 'ip_address' => null, 'user_agent' => null, 'session_id' => null, 'security_flags' => null, 'redacted_at' => now(), 'anonymized_at' => now()])->save();
+            $this->scrubLinkedAnalytics($model, self::REQUEST_METADATA);
+            if ($model->registration_fingerprint !== null) {
+                $receipts = FormSubmissionReceipt::query()->where('form_id', $model->form_id)->where('registration_fingerprint', $model->registration_fingerprint)->lockForUpdate()->get();
+                foreach ($receipts as $receipt) {
+                    $receipt->forceFill(['registration_fingerprint' => null])->save();
+                }
+            }
+            $model->forceFill(['subject' => null, 'email' => null, 'first_name' => null, 'last_name' => null, 'phone' => null, 'address' => null, 'body' => null, 'submission_data' => null, 'ip_address' => null, 'user_agent' => null, 'session_id' => null, 'security_flags' => null, 'payload_digest' => null, 'registration_fingerprint' => null, 'redacted_at' => now(), 'anonymized_at' => now()])->save();
             $this->domainEvents->dispatch(FormEntryChanged::for($model->form, $model, 'anonymized', $actor), $model->getConnection());
 
             return $model->refresh()->load('form');
         });
 
         return $updated;
+    }
+
+    /**
+     * Clear request metadata on the submission or spam event recorded with the entry.
+     *
+     * Events recorded before entry links existed are matched by the entry's exact IP
+     * address, user agent and session on the same form.
+     *
+     * @param  list<string>  $columns  Request metadata columns to clear
+     */
+    private function scrubLinkedAnalytics(FormEntry $entry, array $columns): void
+    {
+        if ($columns === []) {
+            return;
+        }
+        $events = FormAnalytic::query()->where('form_id', $entry->form_id)
+            ->whereIn('event_type', [FormAnalyticEventType::SUBMISSION->value, FormAnalyticEventType::SPAM_BLOCKED->value])
+            ->where(static function (Builder $linked) use ($entry): void {
+                $linked->getQuery()->where('metadata->entry_id', $entry->id);
+                if ($entry->ip_address !== null) {
+                    $linked->orWhere(static function (Builder $legacy) use ($entry): void {
+                        $legacy->whereNull('metadata->entry_id')->where('ip_address', $entry->ip_address)->where('user_agent', $entry->user_agent)->where('session_id', $entry->session_id);
+                    });
+                }
+            })->lockForUpdate()->get();
+        foreach ($events as $event) {
+            $event->forceFill(array_fill_keys($columns, null));
+            $metadata = $event->metadata;
+            if (in_array('user_agent', $columns, true) && is_array($metadata) && is_array($metadata['flags'] ?? null)) {
+                /** @var array<string, mixed> $flags */
+                $flags = $metadata['flags'];
+                $metadata['flags'] = $this->withoutCopiedUserAgent($flags);
+                $event->metadata = $metadata;
+            }
+            $event->save();
+        }
+    }
+
+    /**
+     * Keep the suspicious user agent signal without its raw user agent copy.
+     *
+     * @param  array<string, mixed>|null  $flags
+     * @return array<string, mixed>|null
+     */
+    private function withoutCopiedUserAgent(?array $flags): ?array
+    {
+        if ($flags !== null && is_string($flags['suspicious_user_agent'] ?? null)) {
+            $flags['suspicious_user_agent'] = true;
+        }
+
+        return $flags;
     }
 
     /**
@@ -633,7 +730,17 @@ final class FormEntries
         }
     }
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * Update documented content fields of an entry that has not been anonymized.
+     *
+     * Changing the email of a registration recomputes its fingerprint and rejects an email
+     * already registered on the same form.
+     *
+     * @param  array<string,mixed>  $attributes
+     *
+     * @throws FormException When the entry was anonymized
+     * @throws ValidationException When the attributes are invalid or the new email is already registered
+     */
     public function update(FormEntry|string $entry, array $attributes, ?Authenticatable $actor = null): FormEntry
     {
         $actor = FormManagement::authorize($actor);
@@ -646,13 +753,33 @@ final class FormEntries
 
         return (new FormEntry)->getConnection()->transaction(function () use ($entry, $validated, $actor): FormEntry {
             $model = FormEntry::query()->with('form')->lockForUpdate()->findOrFail(FormIdentifier::of($entry, FormEntry::class));
+            if ($model->anonymized_at !== null) {
+                throw new FormException('Anonymized form entries cannot be updated.');
+            }
             foreach ($validated as $key => $value) {
                 $model->setAttribute(Str::snake($key), $value);
+            }
+            if ($model->registration_fingerprint !== null && $model->isDirty('email')) {
+                $this->refreshRegistrationFingerprint($model);
             }
             $model->save();
             $this->domainEvents->dispatch(FormEntryChanged::for($model->form, $model, 'updated', $actor), $model->getConnection());
 
             return $model->refresh()->load('form');
         });
+    }
+
+    /**
+     * Derive the registration fingerprint from the entry's changed identity.
+     *
+     * @throws ValidationException When another entry of the form holds the same registration
+     */
+    private function refreshRegistrationFingerprint(FormEntry $entry): void
+    {
+        $fingerprints = $this->registrationFingerprint->candidates($entry->email, $entry->session_id);
+        if ($fingerprints !== [] && FormEntry::query()->where('form_id', $entry->form_id)->whereKeyNot($entry->getKey())->whereIn('registration_fingerprint', $fingerprints)->exists()) {
+            throw ValidationException::withMessages(['email' => (string) trans('nvl-forms::forms/messages.error.registration_already_exists')]);
+        }
+        $entry->registration_fingerprint = $fingerprints[0] ?? null;
     }
 }

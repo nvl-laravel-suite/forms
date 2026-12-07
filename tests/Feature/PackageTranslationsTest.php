@@ -1,11 +1,13 @@
 <?php
 
 declare(strict_types=1);
+use Illuminate\Support\Facades\Validator;
 use Nvl\Forms\Enums\CorsPolicy;
 use Nvl\Forms\Enums\FormAnalyticEventType;
 use Nvl\Forms\Enums\FormStatus;
 use Nvl\Forms\Enums\FormType;
 use Nvl\Forms\Enums\Resolvement;
+use Nvl\Forms\Rules\AllowedOriginExpressionRule;
 
 test('every literal package translation key has a standalone English value', function (): void {
     app()->setLocale('en');
@@ -19,7 +21,7 @@ test('every literal package translation key has a standalone English value', fun
         if (! is_string($contents)) {
             continue;
         }
-        preg_match_all('/\btrans\(\s*[\'"]([^\'"]+)[\'"]/', $contents, $matches);
+        preg_match_all('/(?:\btrans|\$fail)\(\s*[\'"]([^\'"]+)[\'"]/', $contents, $matches);
         foreach ($matches[1] as $key) {
             if (str_starts_with($key, 'nvl-forms::') && ! str_contains($key, '{$') && ! str_ends_with($key, '.')) {
                 $keys[$key] = true;
@@ -55,3 +57,9 @@ test('bundled English and Bulgarian catalogs have key parity', function (): void
         expect($flatten(require $bulgarianFile))->toBe($flatten(require $englishFile));
     }
 });
+test('allowed origin validation failures use a translated message in every bundled locale', function (string $locale): void {
+    app()->setLocale($locale);
+    $validator = Validator::make(['origin' => 'https://www.example.com'], ['origin' => [new AllowedOriginExpressionRule]]);
+    expect($validator->fails())->toBeTrue()
+        ->and($validator->errors()->first('origin'))->not->toContain('nvl-forms::')->not->toBe('');
+})->with(['en', 'bg']);

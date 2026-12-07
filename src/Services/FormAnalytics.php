@@ -45,13 +45,14 @@ final class FormAnalytics
      * @param  string|null  $ipAddress  Originating IP address
      * @param  string|null  $userAgent  Request user agent
      * @param  string|null  $sessionId  Session identifier when available
+     * @param  string|null  $entryId  Entry recorded by this submission, linked so entry privacy operations can scrub this event
      * @return Form Updated form instance
      *
      * @throws Throwable
      */
-    public function submission(Form|string $form, ?string $origin, ?string $ipAddress, ?string $userAgent, ?string $sessionId): Form
+    public function submission(Form|string $form, ?string $origin, ?string $ipAddress, ?string $userAgent, ?string $sessionId, ?string $entryId = null): Form
     {
-        return FormModelRegistry::newInstance()->getConnection()->transaction(function () use ($form, $origin, $ipAddress, $userAgent, $sessionId) {
+        return FormModelRegistry::newInstance()->getConnection()->transaction(function () use ($form, $origin, $ipAddress, $userAgent, $sessionId, $entryId) {
             $formModel = $form instanceof Form ? $form : FormModelRegistry::query()->findOrFail(FormIdentifier::of($form, Form::class));
             $nowFormatted = $formModel->fromDateTime(now());
             if (! is_string($nowFormatted)) {
@@ -63,7 +64,7 @@ final class FormAnalytics
             }
             // Single UPDATE: increment + extra columns in one query
             $this->counters->increment($formModel, 'submissions_count', $extra);
-            $this->record(form: $formModel, eventType: FormAnalyticEventType::SUBMISSION, origin: $origin, ipAddress: $ipAddress, userAgent: $userAgent, sessionId: $sessionId);
+            $this->record(form: $formModel, eventType: FormAnalyticEventType::SUBMISSION, origin: $origin, ipAddress: $ipAddress, userAgent: $userAgent, sessionId: $sessionId, metadata: $entryId === null ? null : ['entry_id' => $entryId]);
 
             return $formModel;
         });

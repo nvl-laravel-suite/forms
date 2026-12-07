@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nvl\Forms\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormRateLimit;
 use Nvl\Forms\Support\FormsConfiguration;
@@ -20,19 +21,17 @@ final class FormRateLimitStatisticsService
     public function __construct(private readonly OwnershipBoundary $boundary) {}
 
     /**
-     * Clean up expired rate limit records.
+     * Clean up old rate limit records that do not hold a live block.
+     *
+     * A record whose block has expired is removed like an unblocked one; a live or
+     * indefinite block is retained, matching Form retention.
      *
      * @return int Number of deleted records
      */
     public function cleanupExpiredRecords(): int
     {
-        $cutoff = now()->subDays($this->cleanupAfterDays());
-
         /** @var int $deleted */
-        $deleted = $this->boundary->query(FormRateLimit::query(), 'forms.rates')
-            ->where('window_start', '<', $cutoff)
-            ->where('is_blocked', false)
-            ->delete();
+        $deleted = $this->cleanupCandidates()->delete();
 
         return $deleted;
     }
@@ -44,7 +43,7 @@ final class FormRateLimitStatisticsService
      */
     public function getGlobalStatistics(): array
     {
-        $totalBlocked = $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('is_blocked', true)->count();
+        $totalBlocked = $this->currentlyBlocked($this->boundary->query(FormRateLimit::query(), 'forms.rates'))->count();
         $totalViolationsValue = $this->boundary->query(FormRateLimit::query(), 'forms.rates')->sum('violation_count');
         $totalViolations = (int) $totalViolationsValue;
         $activeWindows = $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('window_start', '>', now()->subHour())->count();
@@ -53,7 +52,7 @@ final class FormRateLimitStatisticsService
             'total_blocked_ips' => $totalBlocked,
             'total_violations' => $totalViolations,
             'active_rate_limit_windows' => $activeWindows,
-            'cleanup_needed' => $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('window_start', '<', now()->subDays($this->cleanupAfterDays()))->count(),
+            'cleanup_needed' => $this->cleanupCandidates()->count(),
         ];
     }
 
@@ -73,7 +72,7 @@ final class FormRateLimitStatisticsService
             ->whereDate('created_at', '>=', $startDate);
 
         $totalViolations = (int) (clone $baseQuery)->sum('violation_count');
-        $blockedIps = (clone $baseQuery)->where('is_blocked', true)->count();
+        $blockedIps = $this->currentlyBlocked((clone $baseQuery)->getQuery())->count();
         $maximum = (clone $baseQuery)->max('violation_count');
         $mostViolations = is_numeric($maximum) ? (int) $maximum : 0;
 
@@ -92,6 +91,39 @@ final class FormRateLimitStatisticsService
             'most_violations' => $mostViolations,
             'top_violating_ips' => $top,
         ];
+    }
+
+    /**
+     * Select rows older than the cleanup age that do not hold a live block.
+     *
+     * @return Builder<FormRateLimit>
+     */
+    private function cleanupCandidates(): Builder
+    {
+        $now = now();
+
+        return $this->boundary->query(FormRateLimit::query(), 'forms.rates')
+            ->where('window_start', '<', $now->copy()->subDays($this->cleanupAfterDays()))
+            ->where(static function (Builder $blocks) use ($now): void {
+                $blocks->where('is_blocked', false)->orWhere(static function (Builder $expired) use ($now): void {
+                    $expired->where('is_blocked', true)->whereNotNull('blocked_until')->where('blocked_until', '<', $now);
+                });
+            });
+    }
+
+    /**
+     * Restrict a query to live blocks: flagged rows whose block has no end or ends in the future.
+     *
+     * @param  Builder<FormRateLimit>  $query
+     * @return Builder<FormRateLimit>
+     */
+    private function currentlyBlocked(Builder $query): Builder
+    {
+        $now = now();
+
+        return $query->where('is_blocked', true)->where(static function (Builder $live) use ($now): void {
+            $live->whereNull('blocked_until')->orWhere('blocked_until', '>', $now);
+        });
     }
 
     /**

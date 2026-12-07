@@ -1016,13 +1016,14 @@ public function record(Nvl\Forms\Models\Form|string $form, Nvl\Forms\Enums\FormA
 @param (FormAnalyticEventType | string) $eventType
 resolved @param (Nvl\Forms\Enums\FormAnalyticEventType | string) $eventType
 @param (array<string, mixed> | null) $metadata
-public function submission(Nvl\Forms\Models\Form|string $form, ?string $origin, ?string $ipAddress, ?string $userAgent, ?string $sessionId): Nvl\Forms\Models\Form
+public function submission(Nvl\Forms\Models\Form|string $form, ?string $origin, ?string $ipAddress, ?string $userAgent, ?string $sessionId, ?string $entryId=null): Nvl\Forms\Models\Form
 @param (Form | string) $form
 resolved @param (Nvl\Forms\Models\Form | string) $form
 @param (string | null) $origin
 @param (string | null) $ipAddress
 @param (string | null) $userAgent
 @param (string | null) $sessionId
+@param (string | null) $entryId
 @return Form
 resolved @return Nvl\Forms\Models\Form
 @throws Throwable
@@ -1042,7 +1043,7 @@ resolved @return Nvl\Forms\Models\Form
 
 ```text
 final class Nvl\Forms\Services\FormEntries
-public function __construct(Nvl\Forms\Contracts\FormEntryDeletionPolicy $deletionPolicy, Nvl\Support\Events\DomainEventDispatcher $domainEvents, Nvl\Forms\Contracts\FormEntryPrivacyPolicy $privacyPolicy, Nvl\Forms\Services\FormEntryExportService $exportService, Nvl\Support\Ownership\Contracts\OwnershipBoundary $ownership): mixed
+public function __construct(Nvl\Forms\Contracts\FormEntryDeletionPolicy $deletionPolicy, Nvl\Support\Events\DomainEventDispatcher $domainEvents, Nvl\Forms\Contracts\FormEntryPrivacyPolicy $privacyPolicy, Nvl\Forms\Services\FormEntryExportService $exportService, Nvl\Support\Ownership\Contracts\OwnershipBoundary $ownership, Nvl\Forms\Services\FormRegistrationFingerprint $registrationFingerprint): mixed
 public function anonymize(Nvl\Forms\Models\FormEntry|string $entry, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): Nvl\Forms\Models\FormEntry
 public function delete(Nvl\Forms\Models\FormEntry|string $formEntry, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): bool
 @param (FormEntry | string) $formEntry
@@ -1103,6 +1104,10 @@ public function redact(Nvl\Forms\Models\FormEntry|string $entry, array $fields, 
 @param list<string> $fields
 public function update(Nvl\Forms\Models\FormEntry|string $entry, array $attributes, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): Nvl\Forms\Models\FormEntry
 @param array<string, mixed> $attributes
+@throws FormException
+resolved @throws Nvl\Forms\Exceptions\FormException
+@throws ValidationException
+resolved @throws Illuminate\Validation\ValidationException
 public function validateOwnership(Nvl\Forms\Models\Form $form, Nvl\Forms\Models\FormEntry $entry): void
 @param Form $form
 resolved @param Nvl\Forms\Models\Form $form
@@ -1298,6 +1303,15 @@ resolved @param (Nvl\Forms\Models\Form | string) $formIdentifier
 resolved @return Nvl\Forms\Models\Form
 @throws ModelNotFoundException
 resolved @throws Illuminate\Database\Eloquent\ModelNotFoundException
+public function getPublic(Nvl\Forms\Models\Form|string $formIdentifier): Nvl\Forms\Models\Form
+@param (Form | string) $formIdentifier
+resolved @param (Nvl\Forms\Models\Form | string) $formIdentifier
+@return Form
+resolved @return Nvl\Forms\Models\Form
+@throws ModelNotFoundException
+resolved @throws Illuminate\Database\Eloquent\ModelNotFoundException
+@throws FormSubmissionRejectionException
+resolved @throws Nvl\Forms\Exceptions\FormSubmissionRejectionException
 public function options(array $filters, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): Illuminate\Support\Collection
 @param array<string, mixed> $filters
 @param (Authenticatable | null) $actor
@@ -1315,6 +1329,8 @@ resolved @throws Nvl\Forms\Exceptions\FormException
 public function schema(string $formIdentifier): array
 @param string $formIdentifier
 @return array<string, mixed>
+@throws FormSubmissionRejectionException
+resolved @throws Nvl\Forms\Exceptions\FormSubmissionRejectionException
 public function search(array $filters, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): array
 @param array<string, mixed> $filters
 @return array{forms: \Illuminate\Database\Eloquent\Collection<int, Form>, total: int}
@@ -1365,12 +1381,14 @@ final class Nvl\Forms\Services\PublicFormTokenService
 public const string HEADER="X-Forms-Public-Token"
 public function __construct(Nvl\Support\Ownership\Contracts\OwnershipBoundary $boundary, Nvl\Support\Ownership\Contracts\OwnershipContext $ownership): mixed
 public function hasSigningKey(): bool
-public function issue(Nvl\Forms\Models\Form $form, Carbon\CarbonInterface $expiresAt, string $site="default"): string
+public function issue(Nvl\Forms\Models\Form $form, ?Carbon\CarbonInterface $expiresAt=null, string $site="default"): string
 @param Form $form
 resolved @param Nvl\Forms\Models\Form $form
-@param CarbonInterface $expiresAt
-resolved @param Carbon\CarbonInterface $expiresAt
+@param (CarbonInterface | null) $expiresAt
+resolved @param (Carbon\CarbonInterface | null) $expiresAt
 @return string
+@throws FormSubmissionRejectionException
+resolved @throws Nvl\Forms\Exceptions\FormSubmissionRejectionException
 public function issuedAt(?string $token, Nvl\Forms\Models\Form $form, string $site="default"): ?float
 public function validate(?string $token, Nvl\Forms\Models\Form $form, string $site="default"): bool
 @param (string | null) $token

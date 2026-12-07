@@ -17,7 +17,6 @@ use Nvl\Forms\Services\FormReader;
 use Nvl\Forms\Services\FormSubmissions;
 use Nvl\Forms\Services\PublicFormTokenService;
 use Nvl\Forms\Support\FormRenderDataRegistry;
-use Nvl\Forms\Support\FormsConfiguration;
 use Nvl\Forms\Tests\Fixtures\Consumer\Data\Mutations\SubmitFormPayload;
 use Nvl\Forms\Tests\Fixtures\Consumer\FormSubmissionContext;
 use Nvl\Forms\Tests\Fixtures\Consumer\Presentation\HandleFormSubmissionErrorAction;
@@ -53,14 +52,16 @@ final class FormRenderApiController extends Controller
     public function show(FormReader $getForm, TransformFormDataForRenderAction $transformData, PublicFormTokenService $tokenService, FormRenderDataRegistry $renderDataRegistry, Request $request, string $formIdentifier): JsonResponse
     {
         try {
-            $form = $getForm->get($formIdentifier);
+            $form = $getForm->getPublic($formIdentifier);
             $renderData = $transformData->execute($form);
             $additionalData = $renderDataRegistry->getData($form, ['locale' => $request->getLocale()]);
             $additionalTranslations = $renderDataRegistry->getTranslations($form);
 
-            return response()->json(array_merge(['success' => true, 'data' => $renderData->toArray(), 'csrf_token' => csrf_token(), 'public_token' => $tokenService->issue($form, now()->addMinutes(FormsConfiguration::positiveInteger('nvl-forms.public.token_ttl_minutes', 15)), OwnerSiteContext::current()?->site ?? 'default'), 'extension_translations' => $additionalTranslations !== [] ? $additionalTranslations : null], $additionalData));
+            return response()->json(array_merge(['success' => true, 'data' => $renderData->toArray(), 'csrf_token' => csrf_token(), 'public_token' => $tokenService->issue($form, site: OwnerSiteContext::current()?->site ?? 'default'), 'extension_translations' => $additionalTranslations !== [] ? $additionalTranslations : null], $additionalData));
         } catch (ModelNotFoundException) {
             return response()->json(['error' => trans('nvl-forms::forms/messages.api.form_not_found')], 404);
+        } catch (FormSubmissionRejectionException $e) {
+            return response()->json(['success' => false, 'error' => trans('nvl-forms::forms/messages.api.form_unavailable')], $e->statusCode());
         } catch (Exception $e) {
             report($e);
 
@@ -128,11 +129,13 @@ final class FormRenderApiController extends Controller
     public function options(FormReader $getForm, string $formIdentifier): JsonResponse
     {
         try {
-            $getForm->get($formIdentifier);
+            $getForm->getPublic($formIdentifier);
 
             return response()->json(['success' => true, 'methods' => ['GET', 'POST', 'OPTIONS']]);
         } catch (ModelNotFoundException) {
             return response()->json(['error' => trans('nvl-forms::forms/messages.api.form_not_found')], 404);
+        } catch (FormSubmissionRejectionException $e) {
+            return response()->json(['success' => false, 'error' => trans('nvl-forms::forms/messages.api.form_unavailable')], $e->statusCode());
         } catch (Exception $e) {
             report($e);
 
@@ -155,6 +158,8 @@ final class FormRenderApiController extends Controller
             return response()->json(['success' => true, 'data' => $schema]);
         } catch (ModelNotFoundException) {
             return response()->json(['error' => trans('nvl-forms::forms/messages.api.form_not_found')], 404);
+        } catch (FormSubmissionRejectionException $e) {
+            return response()->json(['success' => false, 'error' => trans('nvl-forms::forms/messages.api.form_unavailable')], $e->statusCode());
         } catch (Exception $e) {
             report($e);
 

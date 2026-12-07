@@ -31,6 +31,7 @@ final readonly class FormSpamRejectionRecorder
      * @param  string  $ipAddress  Submitter IP address
      * @param  string|null  $userAgent  Submitter user agent
      * @param  string|null  $sessionId  Session identifier
+     * @param  string|null  $entryId  Spam-classified entry kept for review, linked so entry privacy operations can scrub this event
      * @return Form Refreshed form after counter update
      */
     public function record(
@@ -43,6 +44,7 @@ final readonly class FormSpamRejectionRecorder
         string $ipAddress,
         ?string $userAgent,
         ?string $sessionId,
+        ?string $entryId = null,
     ): Form {
         $this->counters->increment($form, 'spam_count');
 
@@ -58,6 +60,7 @@ final readonly class FormSpamRejectionRecorder
                 'score' => $score,
                 'flags' => $flags,
                 'channel' => $channel,
+                ...($entryId === null ? [] : ['entry_id' => $entryId]),
             ],
         );
 

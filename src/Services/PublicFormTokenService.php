@@ -8,8 +8,10 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 use Nvl\Forms\Exceptions\FormException;
+use Nvl\Forms\Exceptions\FormSubmissionRejectionException;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Ownership\FormsOwnership;
+use Nvl\Forms\Support\FormsConfiguration;
 use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 use Nvl\Support\Ownership\Contracts\OwnershipContext;
 use Nvl\Support\Ownership\Exceptions\OwnershipViolation;
@@ -34,13 +36,18 @@ final class PublicFormTokenService
     ) {}
 
     /**
-     * Issue a signed token for a specific form.
+     * Issue a signed token for a publicly available form.
+     *
+     * The token lives `nvl-forms.public.token_ttl_minutes` (default 15). An earlier
+     * explicit expiry is kept; a later one is capped to that lifetime.
      *
      * @param  Form  $form  Target form
-     * @param  CarbonInterface  $expiresAt  Expiration timestamp
+     * @param  CarbonInterface|null  $expiresAt  Requested expiration, at most the configured lifetime
      * @return string Signed token
+     *
+     * @throws FormSubmissionRejectionException With status 403 when the form is not publicly available now
      */
-    public function issue(Form $form, CarbonInterface $expiresAt, string $site = 'default'): string
+    public function issue(Form $form, ?CarbonInterface $expiresAt = null, string $site = 'default'): string
     {
         $key = $this->keyBytes();
         if ($key === null) {
@@ -48,16 +55,21 @@ final class PublicFormTokenService
         }
 
         $this->boundary->assertRecord($form, 'forms.forms');
+        if (! $form->isPubliclyAvailableNow()) {
+            throw new FormSubmissionRejectionException(message: (string) trans('nvl-forms::forms/messages.api.form_unavailable'), statusCode: 403);
+        }
         $ownerSite = FormsOwnership::declared() ? OwnerSiteContext::require() : null;
         if ($ownerSite !== null && $site !== $ownerSite->site) {
             throw new OwnershipViolation('Public token site differs from the admitted site.');
         }
+        $issuedAt = CarbonImmutable::now()->getTimestamp();
+        $latestExpiry = $issuedAt + $this->lifetimeSeconds();
         $payload = [
             'v' => $ownerSite === null ? 2 : 3,
             'site' => $site,
             'form_id' => (string) $form->id,
-            'iat' => CarbonImmutable::now()->getTimestamp(),
-            'exp' => $expiresAt->getTimestamp(),
+            'iat' => $issuedAt,
+            'exp' => min($expiresAt?->getTimestamp() ?? $latestExpiry, $latestExpiry),
             'nonce' => Str::random(16),
         ];
 
@@ -144,6 +156,14 @@ final class PublicFormTokenService
     }
 
     /**
+     * Resolve the maximum token lifetime from `nvl-forms.public.token_ttl_minutes`.
+     */
+    private function lifetimeSeconds(): int
+    {
+        return FormsConfiguration::positiveInteger('nvl-forms.public.token_ttl_minutes', 15) * 60;
+    }
+
+    /**
      * Determine whether public tokens have a usable application signing key.
      */
     public function hasSigningKey(): bool
@@ -226,7 +246,8 @@ final class PublicFormTokenService
         if (! is_string($formId)
             || ! is_int($issuedAt)
             || ! is_int($expiresAt)
-            || ! is_string($nonce)) {
+            || ! is_string($nonce)
+            || $expiresAt - $issuedAt > $this->lifetimeSeconds()) {
             return null;
         }
 
