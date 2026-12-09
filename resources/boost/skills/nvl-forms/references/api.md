@@ -14,7 +14,6 @@ Search for the relevant fully qualified service or contract and read only its ma
 - `Nvl\Forms\Contracts\FormRateLimiter`
 - `Nvl\Forms\Contracts\FormRenderDataProvider`
 - `Nvl\Forms\Contracts\FormSpamDetector`
-- `Nvl\Forms\Contracts\OwnershipEntrySubmissionCallback`
 - `Nvl\Forms\Database\Factories\AllowedOriginFactory`
 - `Nvl\Forms\Database\Factories\FormAnalyticFactory`
 - `Nvl\Forms\Database\Factories\FormEntryFactory`
@@ -199,14 +198,6 @@ public abstract function shouldBlockSubmission(float $spamScore): bool
 public abstract function shouldFlagSubmission(float $spamScore): bool
 @param float $spamScore
 @return bool
-```
-
-## Nvl\Forms\Contracts\OwnershipEntrySubmissionCallback
-
-```text
-interface Nvl\Forms\Contracts\OwnershipEntrySubmissionCallback
-public abstract function after(Nvl\Forms\Models\Form $form, Nvl\Forms\Models\FormEntry $entry, array $context): void
-@param array<string, mixed> $context
 ```
 
 ## Nvl\Forms\Database\Factories\AllowedOriginFactory
@@ -483,27 +474,12 @@ public function translationParameters(): array
 ## Nvl\Forms\Models\AllowedOrigin
 
 ```text
-class Nvl\Forms\Models\AllowedOrigin extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable
-public const string OWNERSHIP_RESOURCE="forms.origins"
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
+class Nvl\Forms\Models\AllowedOrigin extends Illuminate\Database\Eloquent\Model
 public function form(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<Form, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Forms\Models\Form, $this>
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getTable(): string
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\AllowedOrigin>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 public function scopeActive(Illuminate\Database\Eloquent\Builder $query): void
 @param Builder<AllowedOrigin> $query
 resolved @param Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\AllowedOrigin> $query
@@ -530,8 +506,7 @@ resolved @property Carbon\Carbon $updated_at
 ## Nvl\Forms\Models\Form
 
 ```text
-class Nvl\Forms\Models\Form extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable, Nvl\Translatable\Contracts\TranslatableModel
-public const string OWNERSHIP_RESOURCE="forms.forms"
+class Nvl\Forms\Models\Form extends Illuminate\Database\Eloquent\Model implements Nvl\Translatable\Contracts\TranslatableModel
 public function allowedOrigins(): Illuminate\Database\Eloquent\Relations\HasMany
 @return HasMany<AllowedOrigin, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\HasMany<Nvl\Forms\Models\AllowedOrigin, $this>
@@ -540,16 +515,11 @@ public function allowsMultipleRegistrations(): bool
 public function analytics(): Illuminate\Database\Eloquent\Relations\HasMany
 @return HasMany<FormAnalytic, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\HasMany<Nvl\Forms\Models\FormAnalytic, $this>
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
 public function displayDescription(?string $locale=null): ?string
 public function displayName(?string $locale=null): string
 public function entries(): Illuminate\Database\Eloquent\Relations\HasMany
 @return HasMany<FormEntry, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\HasMany<Nvl\Forms\Models\FormEntry, $this>
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getAllTranslations(): Illuminate\Database\Eloquent\Collection
 @return Collection<int, Model>
 resolved @return Illuminate\Database\Eloquent\Collection<int, Illuminate\Database\Eloquent\Model>
@@ -572,19 +542,10 @@ public function isPubliclyAvailableNow(): bool
 public function isTranslatableAttribute(string $key): bool
 public function localizedContent(?string $locale=null): array
 @return array<string, mixed>
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\Form>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
 public function rateLimits(): Illuminate\Database\Eloquent\Relations\HasMany
 @return HasMany<FormRateLimit, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\HasMany<Nvl\Forms\Models\FormRateLimit, $this>
-public function refresh(): static
-public function refreshForUpdate(): static
 public function resolveTranslation(string $field, ?string $locale=null): Nvl\Translatable\TranslationResolution
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 public function scopeActive(Illuminate\Database\Eloquent\Builder $query): void
 @param Builder<Form> $query
 resolved @param Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\Form> $query
@@ -705,16 +666,10 @@ resolved @property Carbon\Carbon $updated_at
 ## Nvl\Forms\Models\FormAnalytic
 
 ```text
-class Nvl\Forms\Models\FormAnalytic extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable
-public const string OWNERSHIP_RESOURCE="forms.analytics"
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
+class Nvl\Forms\Models\FormAnalytic extends Illuminate\Database\Eloquent\Model
 public function form(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<Form, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Forms\Models\Form, $this>
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getTable(): string
 public function newEloquentBuilder(mixed $query): Nvl\Forms\Builders\FormAnalyticBuilder
@@ -722,15 +677,6 @@ public function newEloquentBuilder(mixed $query): Nvl\Forms\Builders\FormAnalyti
 resolved @param Illuminate\Database\Query\Builder $query
 @return FormAnalyticBuilder<FormAnalytic>
 resolved @return Nvl\Forms\Builders\FormAnalyticBuilder<Nvl\Forms\Models\FormAnalytic>
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\FormAnalytic>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 @property Carbon $created_at
 resolved @property Carbon\Carbon $created_at
 @property FormAnalyticEventType $event_type
@@ -751,16 +697,10 @@ resolved @property Carbon\Carbon $updated_at
 ## Nvl\Forms\Models\FormEntry
 
 ```text
-class Nvl\Forms\Models\FormEntry extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable
-public const string OWNERSHIP_RESOURCE="forms.entries"
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
+class Nvl\Forms\Models\FormEntry extends Illuminate\Database\Eloquent\Model
 public function form(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<Form, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Forms\Models\Form, $this>
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getFullNameAttribute(): ?string
 @return (string | null)
@@ -779,15 +719,6 @@ public function newEloquentBuilder(mixed $query): Nvl\Forms\Builders\FormEntryBu
 resolved @param Illuminate\Database\Query\Builder $query
 @return FormEntryBuilder<FormEntry>
 resolved @return Nvl\Forms\Builders\FormEntryBuilder<Nvl\Forms\Models\FormEntry>
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\FormEntry>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 public function setSecurityFlag(string $key, mixed $value): void
 @param string $key
 @param mixed $value
@@ -826,27 +757,12 @@ resolved @property (Carbon\Carbon | null) $updated_at
 ## Nvl\Forms\Models\FormRateLimit
 
 ```text
-class Nvl\Forms\Models\FormRateLimit extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable
-public const string OWNERSHIP_RESOURCE="forms.rates"
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
+class Nvl\Forms\Models\FormRateLimit extends Illuminate\Database\Eloquent\Model
 public function form(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<Form, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Forms\Models\Form, $this>
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getTable(): string
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\FormRateLimit>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 public function scopeActiveWindow(Illuminate\Database\Eloquent\Builder $query): void
 @param Builder<FormRateLimit> $query
 resolved @param Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\FormRateLimit> $query
@@ -876,28 +792,13 @@ resolved @property Carbon\Carbon $window_start
 ## Nvl\Forms\Models\FormSubmissionReceipt
 
 ```text
-final class Nvl\Forms\Models\FormSubmissionReceipt extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable
-public const string OWNERSHIP_RESOURCE="forms.receipts"
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
+final class Nvl\Forms\Models\FormSubmissionReceipt extends Illuminate\Database\Eloquent\Model
 public function form(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<Form, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Forms\Models\Form, $this>
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getTable(): string
 public function hasBookkeepingWarning(): bool
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\FormSubmissionReceipt>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 @property Carbon $created_at
 resolved @property Carbon\Carbon $created_at
 @property-read Form $form
@@ -917,28 +818,13 @@ resolved @property Carbon\Carbon $updated_at
 ## Nvl\Forms\Models\FormTranslation
 
 ```text
-final class Nvl\Forms\Models\FormTranslation extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable
-public const string OWNERSHIP_RESOURCE="forms.translations"
+final class Nvl\Forms\Models\FormTranslation extends Illuminate\Database\Eloquent\Model
 public const string TABLE=\Nvl\Forms\Definitions\Tables\FormsTables::I18n
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
 public function form(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<Form, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Forms\Models\Form, $this>
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getTable(): string
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Forms\Models\FormTranslation>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 @property (array<string, mixed> | null) $content
 @property (string | null) $description
 @property string $form_id
@@ -985,23 +871,19 @@ public function __construct(Illuminate\Contracts\Container\Container $container)
 @param Container $container
 resolved @param Illuminate\Contracts\Container\Container $container
 public function clear(): void
-public function dispatchOwnership(Nvl\Forms\Models\Form $form, Nvl\Forms\Models\FormEntry $entry, array $context): void
-@param array<string, mixed> $context
 public function forget(string $handle): void
 @param string $handle
-public function hasLegacyCallbacks(): bool
 public function register(string $handle, Nvl\Forms\Contracts\EntrySubmissionCallback|callable|string|array $callbacks): void
 @param string $handle
 @param (EntrySubmissionCallback | callable | string | array<int, (EntrySubmissionCallback | callable | string)>) $callbacks
 resolved @param (Nvl\Forms\Contracts\EntrySubmissionCallback | callable | string | array<int, (Nvl\Forms\Contracts\EntrySubmissionCallback | callable | string)>) $callbacks
-public function registerOwnership(string $handle, string $callbackClass): void
 ```
 
 ## Nvl\Forms\Services\FormAnalytics
 
 ```text
 final class Nvl\Forms\Services\FormAnalytics
-public function __construct(Nvl\Support\Ownership\Contracts\OwnershipBoundary $boundary, Nvl\Forms\Services\FormCounterWriter $counters, Nvl\Forms\Services\FormOriginAccessService $originAccess): mixed
+public function __construct(Nvl\Forms\Services\FormCounterWriter $counters, Nvl\Forms\Services\FormOriginAccessService $originAccess): mixed
 public function originUsage(Nvl\Forms\Models\AllowedOrigin $allowedOrigin): void
 @param AllowedOrigin $allowedOrigin
 resolved @param Nvl\Forms\Models\AllowedOrigin $allowedOrigin
@@ -1043,7 +925,7 @@ resolved @return Nvl\Forms\Models\Form
 
 ```text
 final class Nvl\Forms\Services\FormEntries
-public function __construct(Nvl\Forms\Contracts\FormEntryDeletionPolicy $deletionPolicy, Nvl\Support\Events\DomainEventDispatcher $domainEvents, Nvl\Forms\Contracts\FormEntryPrivacyPolicy $privacyPolicy, Nvl\Forms\Services\FormEntryExportService $exportService, Nvl\Support\Ownership\Contracts\OwnershipBoundary $ownership, Nvl\Forms\Services\FormRegistrationFingerprint $registrationFingerprint): mixed
+public function __construct(Nvl\Forms\Contracts\FormEntryDeletionPolicy $deletionPolicy, Nvl\Support\Events\DomainEventDispatcher $domainEvents, Nvl\Forms\Contracts\FormEntryPrivacyPolicy $privacyPolicy, Nvl\Forms\Services\FormEntryExportService $exportService, Nvl\Forms\Services\FormRegistrationFingerprint $registrationFingerprint): mixed
 public function anonymize(Nvl\Forms\Models\FormEntry|string $entry, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): Nvl\Forms\Models\FormEntry
 public function delete(Nvl\Forms\Models\FormEntry|string $formEntry, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): bool
 @param (FormEntry | string) $formEntry
@@ -1200,16 +1082,13 @@ public function __construct(Illuminate\Contracts\Config\Repository $configuratio
 public function formClass(): string
 @return class-string<Form>
 resolved @return class-string<Nvl\Forms\Models\Form>
-public static function projectionColumns(array $columns): array
-@param list<string> $columns
-@return list<string>
 ```
 
 ## Nvl\Forms\Services\FormOriginAccessService
 
 ```text
 final class Nvl\Forms\Services\FormOriginAccessService
-public function __construct(Nvl\Forms\Services\OriginMatchingService $originMatcher, Nvl\Support\Ownership\Contracts\OwnershipBoundary $boundary): mixed
+public function __construct(Nvl\Forms\Services\OriginMatchingService $originMatcher): mixed
 @param OriginMatchingService $originMatcher
 resolved @param Nvl\Forms\Services\OriginMatchingService $originMatcher
 public function isOriginAllowed(Nvl\Forms\Models\Form|string $form, string $origin): bool
@@ -1220,7 +1099,7 @@ public function resolveMatchingOrigin(Nvl\Forms\Models\Form|string $form, string
 
 ```text
 final class Nvl\Forms\Services\FormRateLimitService implements Nvl\Forms\Contracts\FormRateLimiter
-public function __construct(Nvl\Forms\Services\FormAnalytics $recordFormAnalytic, Nvl\Forms\Services\FormRateLimitStatisticsService $statistics, Nvl\Support\Ownership\Contracts\OwnershipBoundary $boundary): mixed
+public function __construct(Nvl\Forms\Services\FormAnalytics $recordFormAnalytic, Nvl\Forms\Services\FormRateLimitStatisticsService $statistics): mixed
 @param FormAnalytics $recordFormAnalytic
 resolved @param Nvl\Forms\Services\FormAnalytics $recordFormAnalytic
 @param FormRateLimitStatisticsService $statistics
@@ -1277,7 +1156,6 @@ resolved @param Nvl\Forms\Models\Form $form
 
 ```text
 final class Nvl\Forms\Services\FormReader
-public function __construct(Nvl\Support\Ownership\Contracts\OwnershipBoundary $boundary): mixed
 public function analytics(Nvl\Forms\Models\Form|string $form, int $analyticsDays=30, ?Illuminate\Contracts\Auth\Authenticatable $actor=null): array
 @param (Form | string) $form
 resolved @param (Nvl\Forms\Models\Form | string) $form
@@ -1353,7 +1231,7 @@ resolved @param (Nvl\Forms\Models\Form | string) $form
 
 ```text
 final readonly class Nvl\Forms\Services\FormRetention
-public function __construct(Nvl\Forms\Services\FormEntries $entries, Nvl\Forms\Contracts\FormEntryPrivacyPolicy $privacy, Nvl\Forms\Contracts\FormEntryDeletionPolicy $deletion, Nvl\Support\Ownership\Contracts\OwnershipBoundary $ownership, Nvl\Forms\Services\FormEntryExportService $exports): mixed
+public function __construct(Nvl\Forms\Services\FormEntries $entries, Nvl\Forms\Contracts\FormEntryPrivacyPolicy $privacy, Nvl\Forms\Contracts\FormEntryDeletionPolicy $deletion, Nvl\Forms\Services\FormEntryExportService $exports): mixed
 public function prune(Nvl\Forms\Models\Form|string $form, Illuminate\Contracts\Auth\Authenticatable $actor, bool $dryRun=false): array
 @return array{entries: int, analytics: int, rates: int, exports: int, has_more: bool}
 ```
@@ -1362,7 +1240,7 @@ public function prune(Nvl\Forms\Models\Form|string $form, Illuminate\Contracts\A
 
 ```text
 final class Nvl\Forms\Services\FormSubmissions
-public function __construct(Nvl\Forms\Services\CustomFormRegistry $customRegistry, Nvl\Forms\Services\EntryCallbackRegistry $entryCallbacks, Nvl\Forms\Services\CustomSubmissionReceiptService $customReceipts, Nvl\Forms\Services\PublicFormTokenService $tokenService, Nvl\Forms\Services\FormEntryLocator $entryLocator, Illuminate\Container\Container $container, Nvl\Forms\Contracts\FormSpamDetector $spamDetection, Nvl\Forms\Services\FormSpamRejectionRecorder $spamRejectionRecorder, Nvl\Forms\Services\FormRegistrationFingerprint $registrationFingerprint, Nvl\Support\Ownership\Contracts\OwnershipBoundary $boundary, Nvl\Support\Events\DomainEventDispatcher $domainEvents, Nvl\Forms\Services\FormOriginAccessService $originAccess, Nvl\Forms\Contracts\FormRateLimiter $rateLimitService): mixed
+public function __construct(Nvl\Forms\Services\CustomFormRegistry $customRegistry, Nvl\Forms\Services\EntryCallbackRegistry $entryCallbacks, Nvl\Forms\Services\CustomSubmissionReceiptService $customReceipts, Nvl\Forms\Services\PublicFormTokenService $tokenService, Illuminate\Container\Container $container, Nvl\Forms\Contracts\FormSpamDetector $spamDetection, Nvl\Forms\Services\FormSpamRejectionRecorder $spamRejectionRecorder, Nvl\Forms\Services\FormRegistrationFingerprint $registrationFingerprint, Nvl\Support\Events\DomainEventDispatcher $domainEvents, Nvl\Forms\Services\FormOriginAccessService $originAccess, Nvl\Forms\Contracts\FormRateLimiter $rateLimitService): mixed
 public static function fieldRules(): array
 @return array<string, array<int, mixed>>
 public function submit(Nvl\Forms\Models\Form|string $formIdentifier, array $fields, array $protection): Nvl\Forms\Models\FormEntry|Nvl\Forms\Models\FormSubmissionReceipt
@@ -1379,7 +1257,6 @@ resolved @param array{subject?: ?string, firstName?: ?string, lastName?: ?string
 ```text
 final class Nvl\Forms\Services\PublicFormTokenService
 public const string HEADER="X-Forms-Public-Token"
-public function __construct(Nvl\Support\Ownership\Contracts\OwnershipBoundary $boundary, Nvl\Support\Ownership\Contracts\OwnershipContext $ownership): mixed
 public function hasSigningKey(): bool
 public function issue(Nvl\Forms\Models\Form $form, ?Carbon\CarbonInterface $expiresAt=null, string $site="default"): string
 @param Form $form

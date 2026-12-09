@@ -10,12 +10,7 @@ use Illuminate\Support\Str;
 use Nvl\Forms\Exceptions\FormException;
 use Nvl\Forms\Exceptions\FormSubmissionRejectionException;
 use Nvl\Forms\Models\Form;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Forms\Support\FormsConfiguration;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
-use Nvl\Support\Ownership\Contracts\OwnershipContext;
-use Nvl\Support\Ownership\Exceptions\OwnershipViolation;
-use Nvl\Support\Ownership\Services\OwnerSiteContext;
 use Throwable;
 
 /**
@@ -28,12 +23,6 @@ use Throwable;
 final class PublicFormTokenService
 {
     public const string HEADER = 'X-Forms-Public-Token';
-
-    /** Create the versioned tenant-bound public token service. */
-    public function __construct(
-        private readonly OwnershipBoundary $boundary,
-        private readonly OwnershipContext $ownership,
-    ) {}
 
     /**
      * Issue a signed token for a publicly available form.
@@ -54,18 +43,13 @@ final class PublicFormTokenService
             throw new FormException('A valid APP_KEY is required to sign public form tokens.');
         }
 
-        $this->boundary->assertRecord($form, 'forms.forms');
         if (! $form->isPubliclyAvailableNow()) {
             throw new FormSubmissionRejectionException(message: (string) trans('nvl-forms::forms/messages.api.form_unavailable'), statusCode: 403);
-        }
-        $ownerSite = FormsOwnership::declared() ? OwnerSiteContext::require() : null;
-        if ($ownerSite !== null && $site !== $ownerSite->site) {
-            throw new OwnershipViolation('Public token site differs from the admitted site.');
         }
         $issuedAt = CarbonImmutable::now()->getTimestamp();
         $latestExpiry = $issuedAt + $this->lifetimeSeconds();
         $payload = [
-            'v' => $ownerSite === null ? 2 : 3,
+            'v' => 2,
             'site' => $site,
             'form_id' => (string) $form->id,
             'iat' => $issuedAt,
@@ -73,11 +57,6 @@ final class PublicFormTokenService
             'nonce' => Str::random(16),
         ];
 
-        if ($ownerSite !== null) {
-            $payload['owner'] = $ownerSite->owner->toArray();
-            $payload['origin'] = $ownerSite->canonicalOrigin;
-            $payload['generations'] = $this->ownership->snapshot()->generations;
-        }
         $encodedPayload = $this->base64UrlEncode(json_encode($payload, JSON_THROW_ON_ERROR));
         $signature = $this->base64UrlEncode(hash_hmac('sha256', $encodedPayload, $key, true));
 
@@ -93,9 +72,6 @@ final class PublicFormTokenService
      */
     public function validate(?string $token, Form $form, string $site = 'default'): bool
     {
-        if (! $this->canonicalForm($form)) {
-            return false;
-        }
         $payload = $this->validatedPayload($token);
         if ($payload === null) {
             return false;
@@ -105,7 +81,8 @@ final class PublicFormTokenService
 
         return $formId !== ''
             && $formId === $form->id
-            && $this->matchesOwnership($payload, $site);
+            && ($payload['v'] ?? null) === 2
+            && ($payload['site'] ?? null) === $site;
     }
 
     /**
@@ -113,11 +90,8 @@ final class PublicFormTokenService
      */
     public function issuedAt(?string $token, Form $form, string $site = 'default'): ?float
     {
-        if (! $this->canonicalForm($form)) {
-            return null;
-        }
         $payload = $this->validatedPayload($token);
-        if ($payload === null || ($payload['form_id'] ?? '') !== $form->id || ! $this->matchesOwnership($payload, $site)) {
+        if ($payload === null || ($payload['form_id'] ?? '') !== $form->id || ($payload['v'] ?? null) !== 2 || ($payload['site'] ?? null) !== $site) {
             return null;
         }
 
@@ -145,11 +119,7 @@ final class PublicFormTokenService
             return false;
         }
 
-        if (FormsOwnership::declared() && ! $this->matchesOwnership($payload, OwnerSiteContext::require()->site)) {
-            return false;
-        }
-
-        return $this->boundary->query(FormModelRegistry::query(), 'forms.forms')
+        return FormModelRegistry::query()
             ->whereKey($formId)
             ->where('handle', $handle)
             ->exists();
@@ -251,18 +221,6 @@ final class PublicFormTokenService
             return null;
         }
 
-        if (FormsOwnership::declared()) {
-            if ($version !== 3 || $expiresAt <= 0 || CarbonImmutable::now()->getTimestamp() > $expiresAt
-                || $issuedAt > CarbonImmutable::now()->getTimestamp() || ! is_array($decoded['owner'] ?? null)
-                || ! is_array($decoded['generations'] ?? null) || ! is_string($decoded['origin'] ?? null) || ! is_string($site)) {
-                return null;
-            }
-
-            return [
-                'v' => 3, 'owner' => $decoded['owner'], 'site' => $site, 'origin' => $decoded['origin'],
-                'generations' => $decoded['generations'], 'form_id' => $formId, 'iat' => $issuedAt, 'exp' => $expiresAt, 'nonce' => $nonce,
-            ];
-        }
         if ($version !== 2 || ! is_string($site) || $site === '' || $issuedAt > CarbonImmutable::now()->getTimestamp()) {
             return null;
         }
@@ -281,41 +239,6 @@ final class PublicFormTokenService
         }
 
         return $payload;
-    }
-
-    /**
-     * Confirm token tenancy and site against the currently admitted request.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    private function matchesOwnership(array $payload, string $site): bool
-    {
-        if (FormsOwnership::declared()) {
-            $admitted = OwnerSiteContext::require();
-
-            return ($payload['v'] ?? null) === 3
-                && ($payload['owner'] ?? null) === $admitted->owner->toArray()
-                && ($payload['site'] ?? null) === $site && $site === $admitted->site
-                && ($payload['origin'] ?? null) === $admitted->canonicalOrigin
-                && ($payload['generations'] ?? null) === $this->ownership->snapshot()->generations;
-        }
-
-        return ($payload['v'] ?? null) === 2 && ($payload['site'] ?? null) === $site;
-    }
-
-    /** Revalidate exact persisted Form identity before signed timing or form facts are trusted. */
-    private function canonicalForm(Form $form): bool
-    {
-        if (! FormsOwnership::declared()) {
-            return true;
-        }
-        try {
-            $this->boundary->assertRecord($form, 'forms.forms');
-
-            return true;
-        } catch (OwnershipViolation) {
-            return false;
-        }
     }
 
     private function base64UrlEncode(string $raw): string

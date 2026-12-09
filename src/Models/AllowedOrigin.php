@@ -12,10 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nvl\Forms\Database\Factories\AllowedOriginFactory;
 use Nvl\Forms\Definitions\Tables\FormsTables;
-use Nvl\Forms\Models\Concerns\HasFormOwnership;
 use Nvl\Forms\Services\FormModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
 
 /**
  * AllowedOrigin model representing CORS-allowed origins for forms.
@@ -36,12 +34,8 @@ use Nvl\Support\Ownership\Contracts\Ownable;
  *
  * @nvl-consumer-read id
  */
-class AllowedOrigin extends Model implements Ownable
+class AllowedOrigin extends Model
 {
-    use HasFormOwnership;
-
-    public const string OWNERSHIP_RESOURCE = 'forms.origins';
-
     /** @use HasFactory<AllowedOriginFactory> */
     use HasFactory;
 

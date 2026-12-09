@@ -19,10 +19,8 @@ use Nvl\Forms\Exceptions\FormException;
 use Nvl\Forms\Exceptions\FormSubmissionRejectionException;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormEntry;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Forms\Support\FormIdentifier;
 use Nvl\Support\Contracts\TextMatcher;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 use Stringable;
 use Throwable;
 
@@ -33,10 +31,8 @@ use Throwable;
  */
 final class FormReader
 {
-    public function __construct(private readonly OwnershipBoundary $boundary) {}
-
     /**
-     * Resolve a form by UUID or handle in any status, inside the ownership boundary.
+     * Resolve a form by UUID or handle in any status.
      *
      * This lookup applies no publication rule. Use getPublic() for render, schema and
      * token flows that serve anonymous clients.
@@ -52,7 +48,7 @@ final class FormReader
     public function get(Form|string $formIdentifier): Form
     {
         $identifier = $formIdentifier instanceof Form ? $formIdentifier->identifier() : $formIdentifier;
-        $query = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->withResolvedTranslations()->where(function ($identity) use ($identifier): void {
+        $query = FormModelRegistry::query()->withResolvedTranslations()->where(function ($identity) use ($identifier): void {
             $identity->where('handle', $identifier);
             if (Str::isUuid($identifier)) {
                 $identity->orWhere('id', $identifier);
@@ -60,7 +56,6 @@ final class FormReader
         });
         $form = $query->firstOrFail();
         $form->loadMissing(['allowedOrigins', 'translations']);
-        $this->boundary->assertRecord($form, 'forms.forms');
 
         return $form;
     }
@@ -106,13 +101,13 @@ final class FormReader
     /** Load management detail after the complete operation has admitted its actor. */
     private function detailsForForm(Form|string $form, bool $recordView, ?string $origin = null, ?string $ipAddress = null, ?string $userAgent = null, ?string $sessionId = null): Form
     {
-        $formModel = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->findOrFail(FormIdentifier::of($form, Form::class));
+        $formModel = FormModelRegistry::query()->findOrFail(FormIdentifier::of($form, Form::class));
         if ($recordView) {
             $formModel = app(FormAnalytics::class)->view($formModel, $origin, $ipAddress, $userAgent, $sessionId);
         }
 
         return $formModel->load(['entries' => static function (HasMany $query): void {
-            $query->latest()->select('id', 'form_id', 'subject', 'email', 'first_name', 'last_name', 'is_spam', 'created_at', ...FormsOwnership::columns('forms.entries'))->limit(10);
+            $query->latest()->select('id', 'form_id', 'subject', 'email', 'first_name', 'last_name', 'is_spam', 'created_at')->limit(10);
         }, 'allowedOrigins', 'translations'])->loadMissing(['analytics' => static function (HasMany $query): void {
             $query->whereDate('created_at', '>=', now()->subDays(30)->toDateString())->orderBy('created_at', 'desc')->limit(100);
         }]);
@@ -164,7 +159,7 @@ final class FormReader
      */
     private function listFormsGetSelectColumns(): array
     {
-        return ['id', 'handle', 'revision', 'status', 'resolvement', 'type', 'restrict_public_access', 'allow_multiple_registrations', 'date_restricted', 'available_from', 'available_until', 'submissions_count', 'first_used_at', 'last_used_at', 'created_at', 'updated_at', ...FormsOwnership::columns('forms.forms')];
+        return ['id', 'handle', 'revision', 'status', 'resolvement', 'type', 'restrict_public_access', 'allow_multiple_registrations', 'date_restricted', 'available_from', 'available_until', 'submissions_count', 'first_used_at', 'last_used_at', 'created_at', 'updated_at'];
     }
 
     /**
@@ -247,7 +242,7 @@ final class FormReader
     public function summary(Form|string $form, int $days = 30, ?Authenticatable $actor = null): array
     {
         FormManagement::authorize($actor);
-        $formModel = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->findOrFail(FormIdentifier::of($form, Form::class));
+        $formModel = FormModelRegistry::query()->findOrFail(FormIdentifier::of($form, Form::class));
 
         return $this->summaryForForm($formModel, $days);
     }
@@ -348,7 +343,7 @@ final class FormReader
      */
     private function searchFormsGetSelectColumns(array $filters): array
     {
-        $base = ['id', 'handle', 'revision', 'status', 'restrict_public_access', 'submissions_count', 'last_used_at', 'created_at', 'updated_at', ...FormsOwnership::columns('forms.forms')];
+        $base = ['id', 'handle', 'revision', 'status', 'restrict_public_access', 'submissions_count', 'last_used_at', 'created_at', 'updated_at'];
         // Add additional columns if relations are requested
         if (isset($filters['with']) && is_array($filters['with'])) {
             $with = $filters['with'];
@@ -373,7 +368,7 @@ final class FormReader
      */
     private function searchFormsGetSafeRelations(array $relations): array
     {
-        $entryColumns = implode(',', ['id', 'form_id', 'subject', 'email', 'created_at', ...FormsOwnership::columns('forms.entries')]);
+        $entryColumns = 'id,form_id,subject,email,created_at';
         $allowed = ['entries' => 'entries:'.$entryColumns];
 
         return array_values(array_intersect_key($allowed, array_flip($relations)));
@@ -392,7 +387,7 @@ final class FormReader
         $normalizedFilters = collect($filters)->mapWithKeys(static function ($value, string $key) {
             return [Str::snake($key) => $value];
         })->toArray();
-        $query = FormModelRegistry::query()->withResolvedTranslations()->select(['id', 'handle', 'status', 'restrict_public_access', 'submissions_count', ...FormsOwnership::columns('forms.forms')]);
+        $query = FormModelRegistry::query()->withResolvedTranslations()->select(['id', 'handle', 'status', 'restrict_public_access', 'submissions_count']);
         // Apply search query
         $searchValue = $normalizedFilters['q'] ?? null;
         $search = is_string($searchValue) ? trim($searchValue) : '';
@@ -441,7 +436,7 @@ final class FormReader
     public function suggestions(string $query, int $limit = 10, ?Authenticatable $actor = null): Collection
     {
         FormManagement::authorize($actor);
-        $forms = FormModelRegistry::query()->withResolvedTranslations()->select(['id', 'handle', 'submissions_count', 'last_used_at', ...FormsOwnership::columns('forms.forms')]);
+        $forms = FormModelRegistry::query()->withResolvedTranslations()->select(['id', 'handle', 'submissions_count', 'last_used_at']);
 
         return $this->filterSearch($forms, $query)->orderBy('submissions_count', 'desc')->orderBy('handle')->limit($limit)->get();
     }

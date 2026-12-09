@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormRateLimit;
 use Nvl\Forms\Support\FormsConfiguration;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 
 /**
  * Read-only service for rate-limit statistics and maintenance operations.
@@ -17,9 +16,6 @@ use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
  */
 final class FormRateLimitStatisticsService
 {
-    /** Create the ownership-scoped statistics service. */
-    public function __construct(private readonly OwnershipBoundary $boundary) {}
-
     /**
      * Clean up old rate limit records that do not hold a live block.
      *
@@ -43,10 +39,10 @@ final class FormRateLimitStatisticsService
      */
     public function getGlobalStatistics(): array
     {
-        $totalBlocked = $this->currentlyBlocked($this->boundary->query(FormRateLimit::query(), 'forms.rates'))->count();
-        $totalViolationsValue = $this->boundary->query(FormRateLimit::query(), 'forms.rates')->sum('violation_count');
+        $totalBlocked = $this->currentlyBlocked(FormRateLimit::query())->count();
+        $totalViolationsValue = FormRateLimit::query()->sum('violation_count');
         $totalViolations = (int) $totalViolationsValue;
-        $activeWindows = $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('window_start', '>', now()->subHour())->count();
+        $activeWindows = FormRateLimit::query()->where('window_start', '>', now()->subHour())->count();
 
         return [
             'total_blocked_ips' => $totalBlocked,
@@ -65,7 +61,6 @@ final class FormRateLimitStatisticsService
      */
     public function getFormStatistics(Form $form, int $days = 30): array
     {
-        $this->boundary->assertRecord($form, 'forms.forms');
         $startDate = now()->subDays($days)->toDateString();
 
         $baseQuery = $form->rateLimits()
@@ -102,7 +97,7 @@ final class FormRateLimitStatisticsService
     {
         $now = now();
 
-        return $this->boundary->query(FormRateLimit::query(), 'forms.rates')
+        return FormRateLimit::query()
             ->where('window_start', '<', $now->copy()->subDays($this->cleanupAfterDays()))
             ->where(static function (Builder $blocks) use ($now): void {
                 $blocks->where('is_blocked', false)->orWhere(static function (Builder $expired) use ($now): void {

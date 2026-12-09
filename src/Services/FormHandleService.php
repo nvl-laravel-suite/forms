@@ -6,8 +6,6 @@ namespace Nvl\Forms\Services;
 
 use Exception;
 use Illuminate\Support\Str;
-use Nvl\Forms\Models\Form;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 
 /**
  * Manages form handle generation and uniqueness validation.
@@ -19,9 +17,6 @@ use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
  */
 final class FormHandleService
 {
-    /** Create the tenant-qualified handle service. */
-    public function __construct(private readonly OwnershipBoundary $boundary) {}
-
     /**
      * Generate a unique handle by appending a numeric suffix when collisions occur.
      *
@@ -77,7 +72,7 @@ final class FormHandleService
      */
     private function handleExists(string $handle, ?string $excludeFormId = null): bool
     {
-        $query = $this->boundary->query(FormModelRegistry::query()->withTrashed(), 'forms.forms')->where('handle', $handle);
+        $query = FormModelRegistry::query()->withTrashed()->where('handle', $handle);
 
         if ($excludeFormId !== null) {
             $query->where('id', '!=', $excludeFormId);

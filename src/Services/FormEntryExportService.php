@@ -9,7 +9,6 @@ use JsonException;
 use Nvl\Forms\Exceptions\FormException;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormEntry;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 use PDO;
 use Throwable;
 use WeakMap;
@@ -32,8 +31,8 @@ final class FormEntryExportService
 
     private const string FORMULA_PREFIX_CHARACTERS = '=+-@';
 
-    /** @internal Keep file retention isolated by actual configured source, Form and owner. */
-    public function directory(Form $form, OwnershipBoundary $ownership): string
+    /** @internal Keep file retention isolated by actual configured source and Form. */
+    public function directory(Form $form): string
     {
         $source = $form->getConnection();
         $memory = null;
@@ -48,9 +47,8 @@ final class FormEntryExportService
             $source->getConfig('search_path'), $source->getConfig('schema'), $source->getTablePrefix(),
             $form->getTable(), $memory,
         ]));
-        $partition = $ownership->key('forms.forms', $identity);
 
-        return 'exports/forms/'.hash('sha256', $partition).'/'.$form->id;
+        return 'exports/forms/'.hash('sha256', $identity).'/'.$form->id;
     }
 
     /**

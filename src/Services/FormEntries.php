@@ -34,11 +34,9 @@ use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormAnalytic;
 use Nvl\Forms\Models\FormEntry;
 use Nvl\Forms\Models\FormSubmissionReceipt;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Forms\Support\FormIdentifier;
 use Nvl\Forms\Support\SubmissionText;
 use Nvl\Support\Events\DomainEventDispatcher;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 use PDO;
 use Throwable;
 
@@ -49,7 +47,7 @@ use Throwable;
  */
 final class FormEntries
 {
-    public function __construct(private readonly FormEntryDeletionPolicy $deletionPolicy, private DomainEventDispatcher $domainEvents, private FormEntryPrivacyPolicy $privacyPolicy, private readonly FormEntryExportService $exportService, private readonly OwnershipBoundary $ownership, private readonly FormRegistrationFingerprint $registrationFingerprint) {}
+    public function __construct(private readonly FormEntryDeletionPolicy $deletionPolicy, private DomainEventDispatcher $domainEvents, private FormEntryPrivacyPolicy $privacyPolicy, private readonly FormEntryExportService $exportService, private readonly FormRegistrationFingerprint $registrationFingerprint) {}
 
     /**
      * Execute the form entry deletion.
@@ -418,11 +416,7 @@ final class FormEntries
     public function export(Form|string $form, array $options = [], ?Authenticatable $actor = null): string
     {
         $actor = FormManagement::authorize($actor);
-        if ($form instanceof Form) {
-            $this->ownership->assertRecord($form, 'forms.forms');
-        }
         $form = FormModelRegistry::query()->useWritePdo()->findOrFail(FormIdentifier::of($form, Form::class));
-        $this->ownership->assertRecord($form, 'forms.forms');
         $source = $form->getConnection();
         $pdo = $source->getPdo();
         $this->exportFormEntriesValidateExportPermissions($form, $actor);
@@ -437,12 +431,12 @@ final class FormEntries
         if (! $disk instanceof LocalFilesystemAdapter) {
             throw new FormException('Form entry exports require a local filesystem disk that returns an absolute path.');
         }
-        $exportDirectory = $this->exportService->directory($form, $this->ownership);
+        $exportDirectory = $this->exportService->directory($form);
         $this->assertExportSource($form, $source, $pdo);
         $rawActorId = $actor->getAuthIdentifier();
         $actorId = is_string($rawActorId) || is_int($rawActorId) ? $rawActorId : null;
         $exportId = Str::ulid()->toString();
-        $progressKey = $this->ownership->key('forms.forms', 'nvl:forms:export-progress:'.($actorId !== null ? (string) $actorId : 'guest').':'.$form->id.':'.$exportId);
+        $progressKey = 'nvl:forms:export-progress:'.($actorId !== null ? (string) $actorId : 'guest').':'.$form->id.':'.$exportId;
         Cache::put($progressKey, ['status' => 'started', 'progress' => 0, 'total' => null, 'started_at' => now()->toISOString()], now()->addHours());
         $snapshot = null;
         $csv = null;
@@ -467,7 +461,6 @@ final class FormEntries
             $this->assertExportSource($form, $source, $pdo);
             $form = FormModelRegistry::query()->useWritePdo()->findOrFail($form->id);
             $this->assertExportSource($form, $source, $pdo);
-            $this->ownership->assertRecord($form, 'forms.forms');
             $this->exportFormEntriesValidateExportPermissions($form, $actor);
             $this->assertExportSource($form, $source, $pdo);
             if (! $disk->move($partialPath, $path)) {
@@ -650,7 +643,7 @@ final class FormEntries
         $formEntry = FormEntry::query()->findOrFail(FormIdentifier::of($formEntry, FormEntry::class));
 
         // Load all relationships needed for display
-        return $formEntry->load(['form:'.FormsOwnership::formRelationSelect()]);
+        return $formEntry->load(['form:id,handle']);
     }
 
     /**
@@ -702,7 +695,7 @@ final class FormEntries
      */
     private function listFormEntriesGetSelectColumns(): array
     {
-        return ['id', 'form_id', 'subject', 'email', 'first_name', 'last_name', 'phone', 'submitted_from', 'is_spam', 'redacted_at', 'anonymized_at', 'created_at', ...FormsOwnership::columns('forms.entries')];
+        return ['id', 'form_id', 'subject', 'email', 'first_name', 'last_name', 'phone', 'submitted_from', 'is_spam', 'redacted_at', 'anonymized_at', 'created_at'];
     }
 
     /**
@@ -712,7 +705,7 @@ final class FormEntries
      */
     private function listFormEntriesGetEagerLoadRelations(): array
     {
-        return ['form:'.FormsOwnership::formRelationSelect()];
+        return ['form:id,handle'];
     }
 
     /**

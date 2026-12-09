@@ -12,10 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nvl\Forms\Database\Factories\FormSubmissionReceiptFactory;
 use Nvl\Forms\Definitions\Tables\FormsTables;
 use Nvl\Forms\Enums\FormSubmissionReceiptState;
-use Nvl\Forms\Models\Concerns\HasFormOwnership;
 use Nvl\Forms\Services\FormModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
 
 /**
  * Durable idempotency and registration claim for custom form handlers.
@@ -35,10 +33,8 @@ use Nvl\Support\Ownership\Contracts\Ownable;
  *
  * @nvl-consumer-read id
  */
-final class FormSubmissionReceipt extends Model implements Ownable
+final class FormSubmissionReceipt extends Model
 {
-    use HasFormOwnership;
-
     private bool $bookkeepingWarning = false;
 
     /**
@@ -57,8 +53,6 @@ final class FormSubmissionReceipt extends Model implements Ownable
     {
         return $this->bookkeepingWarning;
     }
-
-    public const string OWNERSHIP_RESOURCE = 'forms.receipts';
 
     /** @use HasFactory<FormSubmissionReceiptFactory> */
     use HasFactory;

@@ -8,7 +8,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
 use Nvl\Support\Auth\CanonicalActorResolver;
-use Nvl\Support\Ownership\Services\OwnerSiteContext;
 
 /**
  * Authorizes management through the explicitly supplied host principal.
@@ -19,7 +18,7 @@ final class FormManagement
 {
     public static function authorize(?Authenticatable $actor): Authenticatable
     {
-        if ($actor === null || OwnerSiteContext::current() !== null) {
+        if ($actor === null) {
             throw new AuthorizationException('Forms management requires an authorized actor.');
         }
         $actor = app(CanonicalActorResolver::class)->resolve($actor);

@@ -11,9 +11,7 @@ use Nvl\Forms\Contracts\FormRateLimiter;
 use Nvl\Forms\Enums\FormAnalyticEventType;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormRateLimit;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Forms\Results\FormRateLimitAttemptResult;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 
 /**
  * Handles form rate limiting: per-IP submission tracking, blocking, and unblocking.
@@ -39,7 +37,6 @@ final class FormRateLimitService implements FormRateLimiter
     public function __construct(
         private readonly FormAnalytics $recordFormAnalytic,
         private readonly FormRateLimitStatisticsService $statistics,
-        private readonly OwnershipBoundary $boundary,
     ) {}
 
     /**
@@ -54,12 +51,11 @@ final class FormRateLimitService implements FormRateLimiter
      */
     public function isRateLimited(Form $form, string $ipAddress): bool
     {
-        $this->boundary->assertRecord($form, 'forms.forms');
         if (! $form->enable_rate_limiting) {
             return false;
         }
 
-        $rateLimit = $this->boundary->query(FormRateLimit::query(), 'forms.rates')
+        $rateLimit = FormRateLimit::query()
             ->where('form_id', $form->id)
             ->where('ip_address', $ipAddress)
             ->first();
@@ -100,7 +96,6 @@ final class FormRateLimitService implements FormRateLimiter
         ?string $userAgent = null,
         ?string $sessionId = null,
     ): FormRateLimitAttemptResult {
-        $this->boundary->assertRecord($form, 'forms.forms');
         if (! $form->enable_rate_limiting) {
             return FormRateLimitAttemptResult::allowed(null);
         }
@@ -204,8 +199,7 @@ final class FormRateLimitService implements FormRateLimiter
      */
     public function unblockIpAddress(Form $form, string $ipAddress): void
     {
-        $this->boundary->assertRecord($form, 'forms.forms');
-        $rateLimit = $this->boundary->query(FormRateLimit::query(), 'forms.rates')
+        $rateLimit = FormRateLimit::query()
             ->where('form_id', $form->id)
             ->where('ip_address', $ipAddress)
             ->first();
@@ -228,7 +222,6 @@ final class FormRateLimitService implements FormRateLimiter
      */
     public function getRateLimitStatus(Form $form, string $ipAddress): array
     {
-        $this->boundary->assertRecord($form, 'forms.forms');
         if (! $form->enable_rate_limiting) {
             return [
                 'enabled' => false,
@@ -241,7 +234,7 @@ final class FormRateLimitService implements FormRateLimiter
             ];
         }
 
-        $rateLimit = $this->boundary->query(FormRateLimit::query(), 'forms.rates')
+        $rateLimit = FormRateLimit::query()
             ->where('form_id', $form->id)
             ->where('ip_address', $ipAddress)
             ->first();
@@ -289,8 +282,7 @@ final class FormRateLimitService implements FormRateLimiter
      */
     public function whitelistIpAddress(Form $form, string $ipAddress): void
     {
-        $this->boundary->assertRecord($form, 'forms.forms');
-        $this->boundary->query(FormRateLimit::query(), 'forms.rates')
+        FormRateLimit::query()
             ->where('form_id', $form->id)
             ->where('ip_address', $ipAddress)
             ->delete();
@@ -310,7 +302,6 @@ final class FormRateLimitService implements FormRateLimiter
         FormRateLimit::query()->insertOrIgnore([
             'id' => (string) Str::uuid(),
             'form_id' => $form->id,
-            ...$this->childOwnership($form),
             'ip_address' => $ipAddress,
             'submission_count' => 0,
             'window_start' => $now->format('Y-m-d H:i:s'),
@@ -322,25 +313,13 @@ final class FormRateLimitService implements FormRateLimiter
             'updated_at' => $now->format('Y-m-d H:i:s'),
         ]);
 
-        $rateLimit = $this->boundary->query(FormRateLimit::query(), 'forms.rates')
+        $rateLimit = FormRateLimit::query()
             ->where('form_id', $form->id)
             ->where('ip_address', $ipAddress)
             ->lockForUpdate()
             ->firstOrFail();
 
         return $rateLimit;
-    }
-
-    /** @return array<string,int|string|null> */
-    private function childOwnership(Form $form): array
-    {
-        if (FormsOwnership::declared()) {
-            $this->boundary->assertRecord($form, 'forms.forms');
-
-            return $this->boundary->attributes('forms.rates');
-        }
-
-        return [];
     }
 
     /**

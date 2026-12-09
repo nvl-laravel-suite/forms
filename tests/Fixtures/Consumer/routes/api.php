@@ -4,10 +4,8 @@ declare(strict_types=1);
 use Illuminate\Http\Middleware\FrameGuard;
 use Illuminate\Support\Facades\Route;
 use Nvl\Forms\Models\Form;
-use Nvl\Forms\Services\FormModelRegistry;
 use Nvl\Forms\Tests\Fixtures\Consumer\Http\Controllers\Api\FormRenderApiController;
 use Nvl\Forms\Tests\Fixtures\Consumer\Http\Controllers\Api\FormsApiController;
-use Nvl\Forms\Tests\Fixtures\Consumer\Http\Middleware\ResolvePublicOwnerSite;
 
 $managementMiddleware = array_values(array_filter((array) config('nvl-forms.routes.management.middleware', ['auth']), static fn (mixed $value): bool => is_string($value) && $value !== ''));
 $publicMiddleware = array_values(array_filter((array) config('nvl-forms.routes.public.middleware', ['throttle:nvl.forms.public']), static fn (mixed $value): bool => is_string($value) && $value !== ''));
@@ -29,11 +27,7 @@ if ((bool) config('nvl-forms.routes.management.enabled', false)) {
 }
 // Public API routes for iframe rendering and form submission
 if ((bool) config('nvl-forms.routes.public.enabled', false)) {
-    $ownerAdmissionMiddleware = [];
-    if (FormModelRegistry::modelClass()::ownershipDefinition()->strategy !== 'unscoped') {
-        $ownerAdmissionMiddleware = [ResolvePublicOwnerSite::class];
-    }
-    Route::prefix('forms')->name('nvl.forms.public.')->middleware(array_values(array_unique([...$ownerAdmissionMiddleware, ...$publicMiddleware, 'nvl.forms.locale'])))->group(function () {
+    Route::prefix('forms')->name('nvl.forms.public.')->middleware(array_values(array_unique([...$publicMiddleware, 'nvl.forms.locale'])))->group(function () {
         // Form rendering endpoints (with host validation middleware)
         Route::middleware(['nvl.forms.validate-host'])->withoutMiddleware([FrameGuard::class])->group(function () {
             Route::middleware(['nvl.forms.available'])->group(function () {

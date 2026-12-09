@@ -21,7 +21,6 @@ use Nvl\Forms\Models\FormAnalytic;
 use Nvl\Forms\Models\FormEntry;
 use Nvl\Forms\Models\FormRateLimit;
 use Nvl\Forms\Support\FormIdentifier;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 use PDO;
 
 /**
@@ -34,7 +33,7 @@ use PDO;
 final readonly class FormRetention
 {
     /** Preserve native entry deletion, privacy and legal-hold rules. */
-    public function __construct(private FormEntries $entries, private FormEntryPrivacyPolicy $privacy, private FormEntryDeletionPolicy $deletion, private OwnershipBoundary $ownership, private FormEntryExportService $exports) {}
+    public function __construct(private FormEntries $entries, private FormEntryPrivacyPolicy $privacy, private FormEntryDeletionPolicy $deletion, private FormEntryExportService $exports) {}
 
     /**
      * Prune configured ages only; missing enablement, Gate or all ages fail closed.
@@ -48,11 +47,7 @@ final readonly class FormRetention
     {
         $actor = FormManagement::authorize($actor);
         $this->assertEnabled();
-        if ($form instanceof Form) {
-            $this->ownership->assertRecord($form, 'forms.forms');
-        }
         $form = FormModelRegistry::query()->useWritePdo()->findOrFail(FormIdentifier::of($form, Form::class));
-        $this->ownership->assertRecord($form, 'forms.forms');
         $connection = $form->getConnection();
         $source = ['connection' => $connection, 'pdo' => $connection->getPdo(), 'read' => $connection->getRawReadPdo(), 'direct' => $connection->getRawDirectPdo()];
         if ($connection->transactionLevel() !== 0 || $source['pdo']->inTransaction()) {
@@ -184,7 +179,7 @@ final readonly class FormRetention
         if (! $disk instanceof LocalFilesystemAdapter) {
             throw new FormException('Form export retention requires a local filesystem disk.');
         }
-        $directory = $this->exports->directory($form, $this->ownership);
+        $directory = $this->exports->directory($form);
         $this->assertSource($form, $source);
         $count = 0;
         foreach ($disk->getDriver()->listContents($directory, false) as $file) {
@@ -223,7 +218,6 @@ final readonly class FormRetention
             if ($current->getConnection() !== $source['connection']) {
                 throw new FormException('The selected Form retention source changed.');
             }
-            $this->ownership->assertRecord($current, 'forms.forms');
             $ability = config('nvl-forms.retention.authorization_ability');
             if (! is_string($ability) || trim($ability) === '') {
                 throw new AuthorizationException('Form retention requires an explicitly configured host Gate.');

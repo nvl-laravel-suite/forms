@@ -90,15 +90,6 @@
             "properties": [],
             "constants": []
         },
-        "Nvl\\Forms\\Contracts\\OwnershipEntrySubmissionCallback": {
-            "kind": "interface",
-            "file": "src/Contracts/OwnershipEntrySubmissionCallback.php",
-            "methods": [
-                "after"
-            ],
-            "properties": [],
-            "constants": []
-        },
         "Nvl\\Forms\\Database\\Factories\\AllowedOriginFactory": {
             "kind": "class",
             "file": "database/factories/AllowedOriginFactory.php",
@@ -370,16 +361,9 @@
             "kind": "class",
             "file": "src/Models/AllowedOrigin.php",
             "methods": [
-                "delete",
                 "form",
-                "fresh",
                 "getConnectionName",
                 "getTable",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save",
                 "scopeActive",
                 "scopeRecentlyUsed"
             ],
@@ -396,9 +380,7 @@
                 "updated_at",
                 "usage_count"
             ],
-            "constants": [
-                "OWNERSHIP_RESOURCE"
-            ]
+            "constants": []
         },
         "Nvl\\Forms\\Models\\Form": {
             "kind": "class",
@@ -407,11 +389,9 @@
                 "allowedOrigins",
                 "allowsMultipleRegistrations",
                 "analytics",
-                "delete",
                 "displayDescription",
                 "displayName",
                 "entries",
-                "fresh",
                 "getAllTranslations",
                 "getAvailableLocales",
                 "getConnectionName",
@@ -426,14 +406,9 @@
                 "isPubliclyAvailableNow",
                 "isTranslatableAttribute",
                 "localizedContent",
-                "newQueryForRestoration",
                 "orderByTranslated",
-                "ownershipDefinition",
                 "rateLimits",
-                "refresh",
-                "refreshForUpdate",
                 "resolveTranslation",
-                "save",
                 "scopeActive",
                 "scopeOrderByTranslated",
                 "scopeRecentlyUsed",
@@ -490,25 +465,16 @@
                 "updated_at",
                 "views_count"
             ],
-            "constants": [
-                "OWNERSHIP_RESOURCE"
-            ]
+            "constants": []
         },
         "Nvl\\Forms\\Models\\FormAnalytic": {
             "kind": "class",
             "file": "src/Models/FormAnalytic.php",
             "methods": [
-                "delete",
                 "form",
-                "fresh",
                 "getConnectionName",
                 "getTable",
-                "newEloquentBuilder",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save"
+                "newEloquentBuilder"
             ],
             "properties": [
                 "created_at",
@@ -523,17 +489,13 @@
                 "updated_at",
                 "user_agent"
             ],
-            "constants": [
-                "OWNERSHIP_RESOURCE"
-            ]
+            "constants": []
         },
         "Nvl\\Forms\\Models\\FormEntry": {
             "kind": "class",
             "file": "src/Models/FormEntry.php",
             "methods": [
-                "delete",
                 "form",
-                "fresh",
                 "getConnectionName",
                 "getFullNameAttribute",
                 "getSecurityFlag",
@@ -543,11 +505,6 @@
                 "isIdempotentReplay",
                 "markAsIdempotentReplay",
                 "newEloquentBuilder",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save",
                 "setSecurityFlag"
             ],
             "properties": [
@@ -577,24 +534,15 @@
                 "updated_at",
                 "user_agent"
             ],
-            "constants": [
-                "OWNERSHIP_RESOURCE"
-            ]
+            "constants": []
         },
         "Nvl\\Forms\\Models\\FormRateLimit": {
             "kind": "class",
             "file": "src/Models/FormRateLimit.php",
             "methods": [
-                "delete",
                 "form",
-                "fresh",
                 "getConnectionName",
                 "getTable",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save",
                 "scopeActiveWindow",
                 "scopeBlocked"
             ],
@@ -612,25 +560,16 @@
                 "violation_count",
                 "window_start"
             ],
-            "constants": [
-                "OWNERSHIP_RESOURCE"
-            ]
+            "constants": []
         },
         "Nvl\\Forms\\Models\\FormSubmissionReceipt": {
             "kind": "class",
             "file": "src/Models/FormSubmissionReceipt.php",
             "methods": [
-                "delete",
                 "form",
-                "fresh",
                 "getConnectionName",
                 "getTable",
-                "hasBookkeepingWarning",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save"
+                "hasBookkeepingWarning"
             ],
             "properties": [
                 "created_at",
@@ -644,24 +583,15 @@
                 "state",
                 "updated_at"
             ],
-            "constants": [
-                "OWNERSHIP_RESOURCE"
-            ]
+            "constants": []
         },
         "Nvl\\Forms\\Models\\FormTranslation": {
             "kind": "class",
             "file": "src/Models/FormTranslation.php",
             "methods": [
-                "delete",
                 "form",
-                "fresh",
                 "getConnectionName",
-                "getTable",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save"
+                "getTable"
             ],
             "properties": [
                 "content",
@@ -675,7 +605,6 @@
                 "success_title"
             ],
             "constants": [
-                "OWNERSHIP_RESOURCE",
                 "TABLE"
             ]
         },
@@ -711,11 +640,8 @@
             "methods": [
                 "__construct",
                 "clear",
-                "dispatchOwnership",
                 "forget",
-                "hasLegacyCallbacks",
-                "register",
-                "registerOwnership"
+                "register"
             ],
             "properties": [],
             "constants": []
@@ -785,8 +711,7 @@
             "file": "src/Services/FormModelRegistry.php",
             "methods": [
                 "__construct",
-                "formClass",
-                "projectionColumns"
+                "formClass"
             ],
             "properties": [],
             "constants": []
@@ -823,7 +748,6 @@
             "kind": "class",
             "file": "src/Services/FormReader.php",
             "methods": [
-                "__construct",
                 "analytics",
                 "details",
                 "get",
@@ -863,7 +787,6 @@
             "kind": "class",
             "file": "src/Services/PublicFormTokenService.php",
             "methods": [
-                "__construct",
                 "hasSigningKey",
                 "issue",
                 "issuedAt",

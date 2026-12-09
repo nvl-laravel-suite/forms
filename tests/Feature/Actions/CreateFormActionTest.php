@@ -34,4 +34,4 @@ test('native form creation rejects unknown and protected attributes', function (
     ], formActor()))->toThrow(ValidationException::class);
 
     expect(Form::query()->count())->toBe(0);
-})->with(['unknown', 'owner_scope_key', 'revision', 'actor', 'options.theme']);
+})->with(['unknown', 'created_at', 'revision', 'actor', 'options.theme']);

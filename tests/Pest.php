@@ -10,10 +10,7 @@ use Nvl\Forms\Tests\Fixtures\Consumer\FormSubmissionContext;
 use Nvl\Forms\Tests\Fixtures\Consumer\Services\RequestOriginResolver;
 use Nvl\Forms\Tests\FormsRetentionTestCase;
 use Nvl\Forms\Tests\FormsTestCase;
-use Nvl\Forms\Tests\OwnershipTestCase;
-use Nvl\Forms\Tests\PivotOwnershipTestCase;
 use Nvl\Forms\Tests\Stubs\TestFormsUser;
-use Nvl\Ownership\Tests\Fixtures\ReusesAdoptedSchema;
 
 foreach ((new Filesystem)->allFiles(__DIR__.'/Feature') as $file) {
     uses(match ($file->getFilename()) {
@@ -24,10 +21,6 @@ foreach ((new Filesystem)->allFiles(__DIR__.'/Feature') as $file) {
 function formSubmissionContext(Request $request): FormSubmissionContext
 {
     return FormSubmissionContext::fromRequest($request, app(RequestOriginResolver::class));
-}
-if (trait_exists(ReusesAdoptedSchema::class)) {
-    uses(OwnershipTestCase::class)->in('Ownership');
-    pest()->extend(PivotOwnershipTestCase::class)->in(__DIR__.'/OwnershipPivot');
 }
 
 /**

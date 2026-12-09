@@ -1,6 +1,6 @@
 ---
 name: nvl-forms
-description: Use when integrating nvl/forms form lifecycle, localized form rendering, protected public submissions, custom receipts, entry privacy, analytics, or optional native Ownership.
+description: Use when integrating nvl/forms form lifecycle, localized form rendering, protected public submissions, custom receipts, entry privacy and analytics.
 ---
 
 # NVL Forms
@@ -37,10 +37,8 @@ Management takes an explicit actor and reloads canonical Eloquent identity and
 facts before the Gate. Non-Eloquent providers retain their own freshness contract.
 Null is anonymous; it never grants management or trusted background authority.
 
-In an owned host, verify the canonical public origin with `PublicOwnerSiteRunner`
-before form lookup, token issuance or submission. A public owner/site admission
-cannot manage forms. Child authority derives from the canonical parent Form.
-Never accept actor, owner scope, site admission or trusted timing from input.
+Child authority derives from the canonical parent Form.
+Never accept actor or trusted timing from input.
 
 ## Native input and results
 
@@ -64,9 +62,9 @@ native UUIDs, casts, ownership and persistence hooks; use host migrations for ad
 columns. Fixed entry, translation, origin and receipt records have no model selector.
 
 Bind `FormRateLimiter` and `FormSpamDetector` before package registration when
-replacing the scoped defaults. Register named fresh handlers/callback classes for
-owned public flows; do not retain request or owner-scoped service objects.
-Core and Translatable are runtime foundations; Ownership and audit consumers are optional.
+replacing the scoped defaults. Register named fresh handlers/callback classes;
+do not retain request-scoped service objects across operations.
+Core and Translatable are runtime foundations; audit consumers are optional.
 
 ## Transactions and verification
 

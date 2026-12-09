@@ -13,7 +13,6 @@ use Nvl\Forms\Contracts\FormEntryPrivacyPolicy;
 use Nvl\Forms\Contracts\FormRateLimiter;
 use Nvl\Forms\Contracts\FormSpamDetector;
 use Nvl\Forms\Definitions\Tables\FormsTables;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Throwable;
 
 /**
@@ -26,7 +25,6 @@ final readonly class FormsDoctor
     public function __construct(
         private Container $container,
         private PublicFormTokenService $publicTokens,
-        private EntryCallbackRegistry $entryCallbacks,
     ) {}
 
     /**
@@ -195,11 +193,6 @@ final readonly class FormsDoctor
 
         return [
             $this->check(
-                'security.ownership_callbacks',
-                ! $this->ownershipDeclared() || ! $this->entryCallbacks->hasNonOwnershipCallbacks(),
-                'Owned public callbacks require registerOwnership and immutable owner/site context.',
-            ),
-            $this->check(
                 'security.application_key',
                 $hasApplicationKey,
                 $hasApplicationKey
@@ -216,7 +209,7 @@ final readonly class FormsDoctor
     {
         return match ($table) {
             FormsTables::get(FormsTables::Forms) => [
-                ['columns' => $this->ownershipAdopted($table) ? ['owner_scope_key', 'handle'] : ['handle'], 'unique' => true],
+                ['columns' => ['handle'], 'unique' => true],
                 ['columns' => ['status'], 'unique' => false],
             ],
             FormsTables::get(FormsTables::I18n) => [
@@ -294,24 +287,6 @@ final readonly class FormsDoctor
     private function check(string $key, bool $passed, string $message): array
     {
         return ['key' => $key, 'severity' => 'error', 'passed' => $passed, 'message' => $message];
-    }
-
-    private function ownershipDeclared(): bool
-    {
-        try {
-            return FormsOwnership::declared();
-        } catch (Throwable) {
-            return false;
-        }
-    }
-
-    private function ownershipAdopted(string $table): bool
-    {
-        if (! $this->ownershipDeclared()) {
-            return false;
-        }
-
-        return FormModelRegistry::newInstance()->getConnection()->getSchemaBuilder()->hasColumn($table, 'owner_scope_key');
     }
 
     /**

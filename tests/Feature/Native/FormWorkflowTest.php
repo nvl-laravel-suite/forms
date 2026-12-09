@@ -178,7 +178,7 @@ test('native submissions reject unknown and protected root fields before persist
 
     expect(FormEntry::query()->count())->toBe(0)
         ->and($form->fresh()?->submissions_count)->toBe(0);
-})->with(['owner_scope_key', 'actor', 'revision', 'emial']);
+})->with(['is_spam', 'actor', 'revision', 'emial']);
 
 dataset('native submission encoders', [
     'arrays' => [static fn (array $profile): array => $profile],

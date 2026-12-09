@@ -7,11 +7,11 @@ namespace Nvl\Forms\Services;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Eloquent\Builder;
+use InvalidArgumentException;
 use Nvl\Forms\Models\Form;
-use Nvl\Support\Models\ConfiguredModelRegistration;
+use Nvl\Support\Models\ConfiguredModelResolver;
 use Nvl\Support\OwnerRegistry;
-use Nvl\Support\Ownership\Contracts\OwnershipWriter;
-use Nvl\Support\Ownership\Exceptions\OwnershipConfigurationInvalid;
+use ReflectionMethod;
 
 /**
  * Resolves the one configured Form extension through the shared native model identity.
@@ -20,27 +20,16 @@ use Nvl\Support\Ownership\Exceptions\OwnershipConfigurationInvalid;
  */
 final class FormModelRegistry
 {
-    /** @var ConfiguredModelRegistration<Form> */
-    private readonly ConfiguredModelRegistration $registration;
+    /** @var class-string<Form>|null */
+    private ?string $definition = null;
+
+    private bool $validated = false;
 
     /** Retain deployment configuration and the shared identity registry. */
     public function __construct(
-        Repository $configuration,
-        OwnerRegistry $identities,
-    ) {
-        $this->registration = new ConfiguredModelRegistration(
-            $configuration,
-            $identities,
-            'nvl-forms.models.form',
-            Form::class,
-            'forms.forms',
-            static function (string $class): void {
-                if (! in_array($class::ownershipDefinition()->strategy, ['unscoped', 'column', 'pivot'], true)) {
-                    throw new OwnershipConfigurationInvalid('Form roots require a native column or concrete primary pivot.');
-                }
-            },
-        );
-    }
+        private readonly Repository $configuration,
+        private readonly OwnerRegistry $identities,
+    ) {}
 
     /**
      * Resolve and freeze the concrete Form class before resource compilation.
@@ -51,7 +40,17 @@ final class FormModelRegistry
      */
     public function prepare(): string
     {
-        return $this->registration->prepare();
+        if ($this->definition !== null) {
+            return $this->definition;
+        }
+        $configured = $this->configuration->get('nvl-forms.models.form', Form::class);
+        if (! is_string($configured)) {
+            throw new InvalidArgumentException('Form model configuration must name a concrete Form subclass.');
+        }
+        $class = (new ConfiguredModelResolver)->resolve($configured, Form::class);
+        $this->identities->registerReplacement('forms.forms', Form::class, $class);
+
+        return $this->definition = $class;
     }
 
     /** Validate native capabilities after Laravel installs Eloquent's dispatcher.
@@ -59,7 +58,13 @@ final class FormModelRegistry
      */
     public function formClass(): string
     {
-        return $this->registration->modelClass();
+        $class = $this->prepare();
+        if (! $this->validated) {
+            $this->assertCapabilities(new $class, new Form);
+            $this->validated = true;
+        }
+
+        return $class;
     }
 
     /**
@@ -89,7 +94,7 @@ final class FormModelRegistry
     }
 
     /**
-     * Persist a package-authored attribute map under the exact source assignment.
+     * Persist a package-authored attribute map.
      *
      * @internal
      *
@@ -97,40 +102,22 @@ final class FormModelRegistry
      */
     public static function create(array $attributes): Form
     {
-        return app(OwnershipWriter::class)->create(self::modelClass(), static function (array $ownership) use ($attributes): Form {
-            $model = self::newInstance();
-            $model->forceFill([...$attributes, ...$ownership])->save();
+        $model = self::newInstance();
+        $model->forceFill($attributes)->save();
 
-            return $model;
-        });
+        return $model;
     }
 
     /**
-     * Persist a package-authored replica under a new exact primary assignment.
+     * Persist a package-authored replica.
      *
      * @internal
      */
     public static function persist(Form $model): Form
     {
-        return app(OwnershipWriter::class)->create(self::modelClass(), static function (array $attributes) use ($model): Form {
-            $model->forceFill($attributes)->saveQuietly();
+        $model->saveQuietly();
 
-            return $model;
-        });
-    }
-
-    /** Keep primary ownership facts in bounded native projections.
-     * @param  list<string>  $columns
-     * @return list<string>
-     */
-    public static function projectionColumns(array $columns): array
-    {
-        $definition = self::modelClass()::ownershipDefinition();
-        if ($definition->strategy === 'unscoped') {
-            return $columns;
-        }
-
-        return array_values(array_unique([...$columns, 'owner_scope_key', ...($definition->foreignKey === null ? [] : [$definition->foreignKey])]));
+        return $model;
     }
 
     /**
@@ -143,5 +130,24 @@ final class FormModelRegistry
     public static function query(): Builder
     {
         return self::newInstance()->newQuery();
+    }
+
+    /** Validate required casts, canonical query hooks, and native UUID identity. */
+    private function assertCapabilities(Form $configured, Form $base): void
+    {
+        foreach ($base->getCasts() as $attribute => $cast) {
+            if (($configured->getCasts()[$attribute] ?? null) !== $cast) {
+                throw new InvalidArgumentException('Configured models must retain required package casts.');
+            }
+        }
+        foreach (['save', 'delete', 'increment', 'decrement', 'incrementQuietly', 'decrementQuietly', 'incrementOrDecrement', 'incrementEach', 'decrementEach', 'incrementEachQuietly', 'decrementEachQuietly', 'incrementOrDecrementEach', 'newQueryForRestoration', 'newQuery', 'newModelQuery', 'registerGlobalScopes', 'newEloquentBuilder', 'newInstance', 'newFromBuilder', 'getConnection'] as $method) {
+            if ((new ReflectionMethod($configured, $method))->getDeclaringClass()->getName()
+                !== (new ReflectionMethod($base, $method))->getDeclaringClass()->getName()) {
+                throw new InvalidArgumentException('Configured models must retain canonical query and persistence hooks.');
+            }
+        }
+        if ($configured->getKeyName() !== $base->getKeyName() || $configured->getKeyType() !== 'string' || $configured->getIncrementing()) {
+            throw new InvalidArgumentException('Configured models must retain native UUID identity.');
+        }
     }
 }

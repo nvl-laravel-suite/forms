@@ -25,7 +25,6 @@ use Nvl\Forms\Tests\Fixtures\Consumer\Services\PublicFormSubmissionResponseMappe
 use Nvl\Forms\Tests\Fixtures\Consumer\Services\RequestOriginResolver;
 use Nvl\Support\Contracts\RespondableException;
 use Nvl\Support\Exceptions\BusinessException;
-use Nvl\Support\Ownership\Services\OwnerSiteContext;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
@@ -57,7 +56,7 @@ final class FormRenderApiController extends Controller
             $additionalData = $renderDataRegistry->getData($form, ['locale' => $request->getLocale()]);
             $additionalTranslations = $renderDataRegistry->getTranslations($form);
 
-            return response()->json(array_merge(['success' => true, 'data' => $renderData->toArray(), 'csrf_token' => csrf_token(), 'public_token' => $tokenService->issue($form, site: OwnerSiteContext::current()?->site ?? 'default'), 'extension_translations' => $additionalTranslations !== [] ? $additionalTranslations : null], $additionalData));
+            return response()->json(array_merge(['success' => true, 'data' => $renderData->toArray(), 'csrf_token' => csrf_token(), 'public_token' => $tokenService->issue($form), 'extension_translations' => $additionalTranslations !== [] ? $additionalTranslations : null], $additionalData));
         } catch (ModelNotFoundException) {
             return response()->json(['error' => trans('nvl-forms::forms/messages.api.form_not_found')], 404);
         } catch (FormSubmissionRejectionException $e) {

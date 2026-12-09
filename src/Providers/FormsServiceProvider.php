@@ -14,8 +14,6 @@ use Nvl\Forms\Contracts\FormEntryPrivacyPolicy;
 use Nvl\Forms\Contracts\FormRateLimiter;
 use Nvl\Forms\Contracts\FormSpamDetector;
 use Nvl\Forms\Models\FormEntry;
-use Nvl\Forms\Ownership\FormsAdoptionAdapter;
-use Nvl\Forms\Ownership\FormsResourceRegistrar as OwnershipFormsResourceRegistrar;
 use Nvl\Forms\Policies\FormEntryPolicy;
 use Nvl\Forms\Policies\FormPolicy;
 use Nvl\Forms\Services\AllowFormEntryDeletion;
@@ -28,11 +26,8 @@ use Nvl\Forms\Services\FormSpamDetectionService;
 use Nvl\Forms\Support\FormErrorMapperRegistry;
 use Nvl\Forms\Support\FormHandlerRegistry;
 use Nvl\Forms\Support\FormRenderDataRegistry;
-use Nvl\Ownership\Services\OwnershipAdoptionRegistry;
 use Nvl\Support\Doctor\PackageDoctorContributor;
 use Nvl\Support\Globals\GlobalNames;
-use Nvl\Support\Ownership\Contracts\OwnershipIntegratedProvider;
-use Nvl\Support\Ownership\Services\OwnershipResourceRegistry;
 use Nvl\Support\Providers\SupportServiceProvider;
 use Nvl\Support\Traits\MergesPackageConfiguration;
 use Nvl\Support\Traits\RegistersNamespacedResources;
@@ -42,7 +37,7 @@ use Nvl\Translatable\Services\TranslationResourceRegistry;
 /**
  * Service provider for the Forms module.
  */
-final class FormsServiceProvider extends ServiceProvider implements OwnershipIntegratedProvider
+final class FormsServiceProvider extends ServiceProvider
 {
     use MergesPackageConfiguration;
     use RegistersNamespacedResources;
@@ -59,11 +54,6 @@ final class FormsServiceProvider extends ServiceProvider implements OwnershipInt
     public function boot(
         TranslationResourceRegistry $translationResources,
     ): void {
-        $this->app->make(OwnershipFormsResourceRegistrar::class)->register($this->app->make(OwnershipResourceRegistry::class));
-        if ($this->app->bound(OwnershipAdoptionRegistry::class)) {
-            $this->app->make(OwnershipAdoptionRegistry::class)->register('forms', FormsAdoptionAdapter::class);
-        }
-
         $this->publishes([
             __DIR__.'/../../resources/boost/skills' => base_path('.agents/skills'),
         ], 'nvl-forms-skills');

@@ -8,7 +8,6 @@ use Illuminate\Support\Str;
 use Nvl\Forms\Models\AllowedOrigin;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Support\AllowedOriginExpression;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 
 /**
  * Manages allowed origin normalization, creation, and synchronization for forms.
@@ -21,9 +20,6 @@ use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
  */
 final class FormAllowedOriginService
 {
-    /** Create the tenant-aware origin service. */
-    public function __construct(private readonly OwnershipBoundary $boundary) {}
-
     /**
      * Normalize an array of raw origin values into clean, unique strings.
      *
@@ -54,7 +50,6 @@ final class FormAllowedOriginService
      */
     public function createOrigins(Form $form, array $origins): void
     {
-        $this->boundary->assertRecord($form, 'forms.forms');
         $normalized = $this->normalizeOrigins($origins);
 
         foreach ($normalized as $origin) {
@@ -78,7 +73,6 @@ final class FormAllowedOriginService
      */
     public function syncOrigins(Form $form, array $origins): void
     {
-        $this->boundary->assertRecord($form, 'forms.forms');
         $incoming = $this->normalizeOrigins($origins);
 
         $form->loadMissing('allowedOrigins');

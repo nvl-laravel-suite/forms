@@ -10,10 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nvl\Forms\Database\Factories\FormTranslationFactory;
 use Nvl\Forms\Definitions\Tables\FormsTables;
-use Nvl\Forms\Models\Concerns\HasFormOwnership;
 use Nvl\Forms\Services\FormModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
 
 /**
  * Stores locale-specific public copy and arbitrary form content.
@@ -32,12 +30,8 @@ use Nvl\Support\Ownership\Contracts\Ownable;
  *
  * @nvl-consumer-read id
  */
-final class FormTranslation extends Model implements Ownable
+final class FormTranslation extends Model
 {
-    use HasFormOwnership;
-
-    public const string OWNERSHIP_RESOURCE = 'forms.translations';
-
     /** @use HasFactory<FormTranslationFactory> */
     use HasFactory;
 

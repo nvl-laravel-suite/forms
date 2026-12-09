@@ -23,16 +23,10 @@ use Nvl\Forms\Exceptions\FormSubmissionRejectionException;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormEntry;
 use Nvl\Forms\Models\FormSubmissionReceipt;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Forms\Rules\BoundedSubmissionPayload;
 use Nvl\Forms\Support\SubmissionText;
-use Nvl\Ownership\Services\PublicOwnerSiteRunner;
 use Nvl\Support\Events\ConnectionCommitCallbacks;
 use Nvl\Support\Events\DomainEventDispatcher;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
-use Nvl\Support\Ownership\Contracts\OwnershipContext;
-use Nvl\Support\Ownership\Exceptions\OwnershipViolation;
-use Nvl\Support\Ownership\Services\OwnerSiteContext;
 use Nvl\Translatable\Services\ContentLocale;
 use Throwable;
 
@@ -51,7 +45,7 @@ final class FormSubmissions
     /** Width of the form_entries.submitted_from column that stores the origin host and port. */
     private const int MaxSubmittedFromLength = 255;
 
-    public function __construct(private readonly CustomFormRegistry $customRegistry, private readonly EntryCallbackRegistry $entryCallbacks, private readonly CustomSubmissionReceiptService $customReceipts, private PublicFormTokenService $tokenService, private readonly FormEntryLocator $entryLocator, private readonly Container $container, private readonly FormSpamDetector $spamDetection, private readonly FormSpamRejectionRecorder $spamRejectionRecorder, private readonly FormRegistrationFingerprint $registrationFingerprint, private readonly OwnershipBoundary $boundary, private DomainEventDispatcher $domainEvents, private readonly FormOriginAccessService $originAccess, private readonly FormRateLimiter $rateLimitService) {}
+    public function __construct(private readonly CustomFormRegistry $customRegistry, private readonly EntryCallbackRegistry $entryCallbacks, private readonly CustomSubmissionReceiptService $customReceipts, private PublicFormTokenService $tokenService, private readonly Container $container, private readonly FormSpamDetector $spamDetection, private readonly FormSpamRejectionRecorder $spamRejectionRecorder, private readonly FormRegistrationFingerprint $registrationFingerprint, private DomainEventDispatcher $domainEvents, private readonly FormOriginAccessService $originAccess, private readonly FormRateLimiter $rateLimitService) {}
 
     /**
      * Execute the public submission flow.
@@ -73,12 +67,6 @@ final class FormSubmissions
         Validator::make($fields, $rules)->validate();
         $data = $fields;
         $context = $this->protection($protection);
-        if (FormsOwnership::declared()) {
-            OwnerSiteContext::require();
-            if ($this->entryCallbacks->hasNonOwnershipCallbacks()) {
-                throw new FormException('Owned public submission requires registerOwnership callbacks with immutable owner facts.');
-            }
-        }
         $form = app(FormReader::class)->getPublic($formIdentifier);
         $this->validateProtection($form, $context);
         if (($form->resolvement ?? Resolvement::ENTRIES) === Resolvement::CUSTOM) {
@@ -152,28 +140,9 @@ final class FormSubmissions
         $entry = $this->createEntry($entryData, $context['ipAddress'], $context['userAgent'], $context['sessionId'], $context['actor'], $context['idempotency_key'], $this->tokenService->issuedAt($context['publicToken'], $form, $context['publicSite']));
         if (! $entry->isIdempotentReplay() && ! $entry->is_spam) {
             $commits = $this->container->make(ConnectionCommitCallbacks::class);
-            if (FormsOwnership::declared()) {
-                $site = OwnerSiteContext::require();
-                $generations = $this->container->make(OwnershipContext::class)->snapshot()->generations;
-                $callbackContext = ['owner' => $site->owner, 'site' => $site->site, 'canonicalOrigin' => $site->canonicalOrigin, 'origin' => $context['origin'], 'locale' => $context['locale'], 'correlationId' => $context['idempotency_key']];
-                $formId = $form->identifier();
-                $entryId = $entry->identifier();
-                $commits->afterCommit($form->getConnection(), function () use ($site, $generations, $callbackContext, $formId, $entryId): void {
-                    $this->container->make(PublicOwnerSiteRunner::class)->run($site->canonicalOrigin, function () use ($site, $generations, $callbackContext, $formId, $entryId): void {
-                        $snapshot = $this->container->make(OwnershipContext::class)->snapshot();
-                        if ($snapshot->publicSite != $site || $snapshot->generations !== $generations) {
-                            throw new OwnershipViolation('Committed Forms callbacks require their original verified site and generation.');
-                        }
-                        $form = app(FormReader::class)->get($formId);
-                        $entry = $this->entryLocator->forForm($form, $entryId);
-                        $this->entryCallbacks->dispatchOwnership($form, $entry, $callbackContext);
-                    });
-                });
-            } else {
-                $commits->afterCommit($form->getConnection(), function () use ($form, $entry, $context): void {
-                    $this->entryCallbacks->dispatch($form, $entry, $context);
-                });
-            }
+            $commits->afterCommit($form->getConnection(), function () use ($form, $entry, $context): void {
+                $this->entryCallbacks->dispatch($form, $entry, $context);
+            });
         }
 
         return $entry;
@@ -242,9 +211,9 @@ final class FormSubmissions
                 if ($formId === '') {
                     throw new Exception((string) trans('nvl-forms::forms/shared.messages.error.not_found', ['item' => (string) trans('nvl-forms::forms/general.entities.singular')]));
                 }
-                $form = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->with('allowedOrigins')->whereKey($formId)->firstOrFail();
+                $form = FormModelRegistry::query()->with('allowedOrigins')->whereKey($formId)->firstOrFail();
                 if ($idempotencyKey !== null) {
-                    $existing = $this->boundary->query(FormEntry::query(), 'forms.entries')->where('form_id', $form->getKey())->where('idempotency_key', $idempotencyKey)->first();
+                    $existing = FormEntry::query()->where('form_id', $form->getKey())->where('idempotency_key', $idempotencyKey)->first();
                     if ($existing instanceof FormEntry) {
                         $this->ensureIdempotentPayloadMatches($existing, $payloadDigest);
 
@@ -260,7 +229,7 @@ final class FormSubmissions
                 } catch (FormSubmissionRejectionException $exception) {
                     return ['form' => $form, 'is_spam' => false, 'rejection_exception' => $exception];
                 }
-                if ($registrationFingerprint !== null && $this->boundary->query(FormEntry::query(), 'forms.entries')->where('form_id', $form->getKey())->whereIn('registration_fingerprint', $this->registrationFingerprint->candidates($email, $sessionId))->exists()) {
+                if ($registrationFingerprint !== null && FormEntry::query()->where('form_id', $form->getKey())->whereIn('registration_fingerprint', $this->registrationFingerprint->candidates($email, $sessionId))->exists()) {
                     return ['form' => $form, 'is_spam' => false, 'rejection_exception' => $this->duplicateRegistration()];
                 }
                 $submissionData = $data['submissionData'] ?? [];
@@ -273,7 +242,7 @@ final class FormSubmissions
                 $result = $this->persistEntry($form, $data, $spamDetection, $ipAddress, $userAgent, $sessionId, $idempotencyKey, $payloadDigest, $registrationFingerprint);
                 $entry = $result['entry'];
                 $form = $result['form'];
-                $fresh = $entry->fresh(['form:'.FormsOwnership::formRelationSelect()]);
+                $fresh = $entry->fresh(['form:id,handle']);
                 if ($fresh === null) {
                     throw new Exception((string) trans('nvl-forms::forms/shared.messages.error.refresh_failed', ['item' => (string) trans('nvl-forms::entries/general.entities.singular')]));
                 }
@@ -283,17 +252,17 @@ final class FormSubmissions
             });
         } catch (UniqueConstraintViolationException $exception) {
             if ($idempotencyKey !== null) {
-                $existing = $this->boundary->query(FormEntry::query(), 'forms.entries')->with('form')->where('form_id', $data['formId'])->where('idempotency_key', $idempotencyKey)->first();
+                $existing = FormEntry::query()->with('form')->where('form_id', $data['formId'])->where('idempotency_key', $idempotencyKey)->first();
                 if ($existing instanceof FormEntry) {
                     $this->ensureIdempotentPayloadMatches($existing, $payloadDigest);
 
                     return $existing->markAsIdempotentReplay();
                 }
             }
-            $form = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->whereKey($data['formId'])->firstOrFail();
+            $form = FormModelRegistry::query()->whereKey($data['formId'])->firstOrFail();
             $email = ($data['email'] ?? null);
             $registrationFingerprint = $this->registrationFingerprint->resolve($form, $email, $sessionId);
-            if ($registrationFingerprint !== null && $this->boundary->query(FormEntry::query(), 'forms.entries')->where('form_id', $form->getKey())->whereIn('registration_fingerprint', $this->registrationFingerprint->candidates($email, $sessionId))->exists()) {
+            if ($registrationFingerprint !== null && FormEntry::query()->where('form_id', $form->getKey())->whereIn('registration_fingerprint', $this->registrationFingerprint->candidates($email, $sessionId))->exists()) {
                 throw $this->duplicateRegistration();
             }
             throw $exception;
@@ -355,7 +324,7 @@ final class FormSubmissions
         return FormModelRegistry::newInstance()->getConnection()->transaction(function () use ($form, $data, $spamDetection, $ipAddress, $userAgent, $sessionId, $idempotencyKey, $payloadDigest, $registrationFingerprint) {
             $submittedFrom = $data['submittedFrom'];
             $formId = $form instanceof Form ? $form->identifier() : $form;
-            $form = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->findOrFail($formId);
+            $form = FormModelRegistry::query()->findOrFail($formId);
             $entryPayload = $this->entryAttributes($data);
             $entryPayload['ip_address'] = $ipAddress;
             $entryPayload['user_agent'] = $userAgent;
@@ -384,7 +353,7 @@ final class FormSubmissions
                 $form = app(FormAnalytics::class)->submission($form, $submittedFrom, $ipAddress, $userAgent, $sessionId, $entry->identifier());
             }
             // Ensure the entry has the minimal parent loaded for further logging
-            $entry->loadMissing('form:'.FormsOwnership::formRelationSelect());
+            $entry->loadMissing('form:id,handle');
 
             return ['entry' => $entry, 'form' => $form];
         });
@@ -703,10 +672,6 @@ final class FormSubmissions
         $origin = strtolower($parts['scheme']).'://'.$originHost;
         $packedAddress = inet_pton($validated['ipAddress']);
         $canonicalAddress = $packedAddress === false ? false : inet_ntop($packedAddress);
-        $site = OwnerSiteContext::current();
-        if ($site !== null && ($site->canonicalOrigin !== $origin || ($validated['publicSite'] ?? $site->site) !== $site->site)) {
-            throw new OwnershipViolation('Submission origin differs from the admitted canonical site.');
-        }
         $session = $protection['session'] ?? null;
         $actor = $protection['actor'] ?? null;
         if (($session !== null && ! $session instanceof Session) || ($actor !== null && ! $actor instanceof Authenticatable)) {
@@ -718,7 +683,7 @@ final class FormSubmissions
             'ipAddress' => $canonicalAddress === false ? $validated['ipAddress'] : $canonicalAddress, 'userAgent' => $validated['userAgent'] ?? null,
             'sessionId' => $session?->getId() ?? ($validated['sessionId'] ?? null), 'session' => $session,
             'csrfToken' => $validated['csrfToken'] ?? null, 'publicToken' => $validated['publicToken'] ?? null,
-            'idempotency_key' => $validated['idempotency_key'] ?? null, 'publicSite' => $site !== null ? $site->site : ($validated['publicSite'] ?? 'default'),
+            'idempotency_key' => $validated['idempotency_key'] ?? null, 'publicSite' => $validated['publicSite'] ?? 'default',
             'actor' => $actor, 'locale' => $validated['locale'] ?? app(ContentLocale::class)->get(),
         ];
     }

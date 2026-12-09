@@ -10,7 +10,6 @@ use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Nvl\Forms\Services\PublicFormTokenService;
 use Nvl\Forms\Tests\Fixtures\Consumer\Services\RequestOriginResolver;
-use Nvl\Support\Ownership\Services\OwnerSiteContext;
 
 /**
  * FormSubmissionContext carries request-derived submission metadata for action calls.
@@ -56,7 +55,7 @@ final readonly class FormSubmissionContext
         $publicToken = self::resolvePublicToken($request);
         $actor = $request->user();
 
-        return new self(ipAddress: $request->ip(), userAgent: $request->userAgent(), sessionId: $sessionId, sessionToken: $sessionToken, csrfToken: $csrfToken, publicToken: $publicToken, idempotencyKey: self::resolveIdempotencyKey($request), originHost: $originResolver->originHost($request), originHeader: $originResolver->originHeader($request), requestHost: $request->getHost(), publicSite: OwnerSiteContext::current()?->site, actor: $actor instanceof Authenticatable ? $actor : null, request: $request);
+        return new self(ipAddress: $request->ip(), userAgent: $request->userAgent(), sessionId: $sessionId, sessionToken: $sessionToken, csrfToken: $csrfToken, publicToken: $publicToken, idempotencyKey: self::resolveIdempotencyKey($request), originHost: $originResolver->originHost($request), originHeader: $originResolver->originHeader($request), requestHost: $request->getHost(), actor: $actor instanceof Authenticatable ? $actor : null, request: $request);
     }
 
     /**

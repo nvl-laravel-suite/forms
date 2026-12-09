@@ -10,7 +10,6 @@ use Nvl\Forms\Exceptions\FormSubmissionRejectionException;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormSubmissionReceipt;
 use Nvl\Forms\Support\CustomSubmissionClaim;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 use Throwable;
 
 /**
@@ -22,7 +21,6 @@ final class CustomSubmissionReceiptService
 {
     public function __construct(
         private readonly FormRegistrationFingerprint $registrationFingerprint,
-        private readonly OwnershipBoundary $boundary,
     ) {}
 
     /**
@@ -36,7 +34,6 @@ final class CustomSubmissionReceiptService
         ?string $sessionId,
         ?string $idempotencyKey,
     ): CustomSubmissionClaim {
-        $this->boundary->assertRecord($form, 'forms.forms');
         $email = $payload['email'] ?? null;
         $email = is_string($email) ? $email : null;
         $fingerprint = $this->registrationFingerprint->resolve($form, $email, $sessionId);
@@ -47,7 +44,7 @@ final class CustomSubmissionReceiptService
         try {
             return $form->getConnection()->transaction(function () use ($form, $idempotencyKey, $fingerprint, $fingerprints, $payloadDigest): CustomSubmissionClaim {
                 if ($idempotencyKey !== null) {
-                    $existing = $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
+                    $existing = FormSubmissionReceipt::query()
                         ->where('form_id', $form->getKey())
                         ->where('idempotency_key', $idempotencyKey)
                         ->lockForUpdate()
@@ -59,7 +56,7 @@ final class CustomSubmissionReceiptService
                 }
 
                 if ($fingerprints !== []) {
-                    $duplicate = $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
+                    $duplicate = FormSubmissionReceipt::query()
                         ->where('form_id', $form->getKey())
                         ->whereIn('registration_fingerprint', $fingerprints)
                         ->lockForUpdate()
@@ -104,10 +101,9 @@ final class CustomSubmissionReceiptService
             return null;
         }
 
-        $this->boundary->assertRecord($form, 'forms.forms');
         $payloadDigest = $this->payloadDigest($payload);
 
-        $existing = $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
+        $existing = FormSubmissionReceipt::query()
             ->where('form_id', $form->getKey())
             ->where('idempotency_key', $idempotencyKey)
             ->first();
@@ -164,7 +160,7 @@ final class CustomSubmissionReceiptService
         string $payloadDigest,
     ): CustomSubmissionClaim {
         if ($idempotencyKey !== null) {
-            $existing = $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
+            $existing = FormSubmissionReceipt::query()
                 ->where('form_id', $form->getKey())
                 ->where('idempotency_key', $idempotencyKey)
                 ->first();
@@ -174,7 +170,7 @@ final class CustomSubmissionReceiptService
             }
         }
 
-        if ($fingerprints !== [] && $this->boundary->query(FormSubmissionReceipt::query(), 'forms.receipts')
+        if ($fingerprints !== [] && FormSubmissionReceipt::query()
             ->where('form_id', $form->getKey())
             ->whereIn('registration_fingerprint', $fingerprints)
             ->exists()) {

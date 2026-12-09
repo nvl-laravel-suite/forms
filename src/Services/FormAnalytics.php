@@ -11,7 +11,6 @@ use Nvl\Forms\Models\AllowedOrigin;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormAnalytic;
 use Nvl\Forms\Support\FormIdentifier;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 use Throwable;
 
 /**
@@ -21,7 +20,7 @@ use Throwable;
  */
 final class FormAnalytics
 {
-    public function __construct(private readonly OwnershipBoundary $boundary, private readonly FormCounterWriter $counters, private readonly FormOriginAccessService $originAccess) {}
+    public function __construct(private readonly FormCounterWriter $counters, private readonly FormOriginAccessService $originAccess) {}
 
     /**
      * Create a forms analytics event.
@@ -31,7 +30,7 @@ final class FormAnalytics
      */
     public function record(Form|string $form, FormAnalyticEventType|string $eventType, ?string $origin = null, ?string $ipAddress = null, ?string $userAgent = null, ?string $sessionId = null, ?array $metadata = null): FormAnalytic
     {
-        $canonical = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->findOrFail(FormIdentifier::of($form, Form::class));
+        $canonical = FormModelRegistry::query()->findOrFail(FormIdentifier::of($form, Form::class));
         $event = $eventType instanceof FormAnalyticEventType ? $eventType : FormAnalyticEventType::from((string) $eventType);
 
         return FormModelRegistry::newInstance()->getConnection()->transaction(fn (): FormAnalytic => FormAnalytic::create(['form_id' => $canonical->getKey(), 'event_type' => $event, 'origin' => $origin, 'ip_address' => $ipAddress, 'user_agent' => $userAgent, 'session_id' => $sessionId, 'metadata' => $metadata]));
@@ -114,7 +113,7 @@ final class FormAnalytics
      */
     public function rateLimit(Form|string $form, string $ipAddress, ?string $origin = null, ?string $userAgent = null, ?string $sessionId = null): void
     {
-        $formModel = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->findOrFail(FormIdentifier::of($form, Form::class));
+        $formModel = FormModelRegistry::query()->findOrFail(FormIdentifier::of($form, Form::class));
         app(FormRateLimiter::class)->recordSubmissionAttempt($formModel, $ipAddress, $origin, $userAgent, $sessionId);
     }
 
@@ -125,7 +124,6 @@ final class FormAnalytics
      */
     public function originUsage(AllowedOrigin $allowedOrigin): void
     {
-        $this->boundary->assertRecord($allowedOrigin, 'forms.origins');
         $allowedOrigin->increment('usage_count', 1, ['last_used_at' => now()]);
     }
 }

@@ -14,10 +14,8 @@ use Nvl\Forms\Builders\FormAnalyticBuilder;
 use Nvl\Forms\Database\Factories\FormAnalyticFactory;
 use Nvl\Forms\Definitions\Tables\FormsTables;
 use Nvl\Forms\Enums\FormAnalyticEventType;
-use Nvl\Forms\Models\Concerns\HasFormOwnership;
 use Nvl\Forms\Services\FormModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
 
 /**
  * FormAnalytic model representing form analytics events.
@@ -41,12 +39,8 @@ use Nvl\Support\Ownership\Contracts\Ownable;
  *
  * @nvl-consumer-read id
  */
-class FormAnalytic extends Model implements Ownable
+class FormAnalytic extends Model
 {
-    use HasFormOwnership;
-
-    public const string OWNERSHIP_RESOURCE = 'forms.analytics';
-
     /** @use HasFactory<FormAnalyticFactory> */
     use HasFactory;
 

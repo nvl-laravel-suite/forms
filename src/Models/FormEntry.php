@@ -17,10 +17,8 @@ use Nvl\Forms\Builders\FormEntryBuilder;
 use Nvl\Forms\Database\Factories\FormEntryFactory;
 use Nvl\Forms\Definitions\Tables\FormsTables;
 use Nvl\Forms\Exceptions\FormRetentionPredicateChanged;
-use Nvl\Forms\Models\Concerns\HasFormOwnership;
 use Nvl\Forms\Services\FormModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
 
 /**
  * FormEntry model representing a submission to a form.
@@ -53,12 +51,8 @@ use Nvl\Support\Ownership\Contracts\Ownable;
  *
  * @api
  */
-class FormEntry extends Model implements Ownable
+class FormEntry extends Model
 {
-    use HasFormOwnership;
-
-    public const string OWNERSHIP_RESOURCE = 'forms.entries';
-
     /** @use HasFactory<FormEntryFactory> */
     use HasFactory;
 

@@ -12,10 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nvl\Forms\Database\Factories\FormRateLimitFactory;
 use Nvl\Forms\Definitions\Tables\FormsTables;
-use Nvl\Forms\Models\Concerns\HasFormOwnership;
 use Nvl\Forms\Services\FormModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
 
 /**
  * FormRateLimit model representing rate limiting data for forms.
@@ -37,12 +35,8 @@ use Nvl\Support\Ownership\Contracts\Ownable;
  *
  * @api
  */
-class FormRateLimit extends Model implements Ownable
+class FormRateLimit extends Model
 {
-    use HasFormOwnership;
-
-    public const string OWNERSHIP_RESOURCE = 'forms.rates';
-
     /** @use HasFactory<FormRateLimitFactory> */
     use HasFactory;
 

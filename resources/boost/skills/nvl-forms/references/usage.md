@@ -119,11 +119,7 @@ Keep one retry key for the same form and payload. A matching replay returns the
 existing entry/receipt; a different payload cannot reuse that key. Registration
 uniqueness is a separate protection. Do not disable protections merely to simplify
 an example or bypass public availability with a lower-level writer.
-
-With native Ownership, run lookup/token/submission inside
-`PublicOwnerSiteRunner::run($canonicalOrigin, $callback)`. The admitted owner, site,
-canonical origin and active generation bind public tokens. Never infer admission
-from `publicSite` or another submitted selector.
+Never infer public admission from `publicSite` or another submitted selector.
 
 ## Custom handlers and committed callbacks
 
@@ -139,14 +135,11 @@ transaction on the Forms connection. Custom receipt claiming/completion is durab
 must have its own idempotency/recovery contract; the receipt is not a distributed
 transaction. Successful custom work may carry a bookkeeping warning if counters fail.
 
-Register normal committed callbacks with `EntryCallbackRegistry::register`.
-Owned public flows use `registerOwnership($handle, $callbackClass)` and
-`OwnershipEntrySubmissionCallback`; the package freshly constructs named classes
-and re-enters verified original site/generation context. Callback context is an
-array, not an HTTP Request. Delivery follows outer commit, and callback failure
-cannot roll back the committed entry. Callbacks do not promise crash durability.
-An entry stored with `is_spam=true` delivers no callbacks, now or after
-`markLegitimate`; the custom path rejects the same spam score with 422.
+Register committed callbacks with `EntryCallbackRegistry::register`.
+Callback context is an array, not an HTTP Request. Delivery follows outer commit,
+and callback failure cannot roll back the committed entry. Callbacks do not promise
+crash durability. An entry stored with `is_spam=true` delivers no callbacks, now or
+after `markLegitimate`; the custom path rejects the same spam score with 422.
 
 ## Entries, analytics and safe delivery
 

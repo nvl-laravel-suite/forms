@@ -18,10 +18,7 @@ use Nvl\Forms\Definitions\Tables\FormsTables;
 use Nvl\Forms\Enums\FormStatus;
 use Nvl\Forms\Enums\FormType;
 use Nvl\Forms\Enums\Resolvement;
-use Nvl\Forms\Models\Concerns\HasFormOwnership;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
 use Nvl\Translatable\Contracts\TranslatableModel;
 use Nvl\Translatable\Enums\TranslationMutationPolicy;
 use Nvl\Translatable\RelatedTranslationDefinition;
@@ -63,12 +60,8 @@ use Nvl\Translatable\Translatable;
  *
  * @api
  */
-class Form extends Model implements Ownable, TranslatableModel
+class Form extends Model implements TranslatableModel
 {
-    use HasFormOwnership;
-
-    public const string OWNERSHIP_RESOURCE = 'forms.forms';
-
     /** @use HasFactory<FormFactory> */
     use HasFactory;
 
@@ -193,7 +186,6 @@ class Form extends Model implements Ownable, TranslatableModel
                 'content',
             ],
             mutationPolicy: TranslationMutationPolicy::OwningServiceOnly,
-            ownershipResource: FormsOwnership::declared() ? 'forms.forms' : null,
         );
     }
 

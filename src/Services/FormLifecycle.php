@@ -22,7 +22,6 @@ use Nvl\Forms\Events\FormChanged;
 use Nvl\Forms\Exceptions\FormException;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormTranslation;
-use Nvl\Forms\Ownership\FormsOwnership;
 use Nvl\Forms\Rules\AllowedOriginExpressionRule;
 use Nvl\Forms\Support\FormIdentifier;
 use Nvl\Support\Events\DomainEventDispatcher;
@@ -245,9 +244,6 @@ final class FormLifecycle
             $newOrigin->form_id = $newForm->id;
             $newOrigin->usage_count = 0;
             $newOrigin->last_used_at = null;
-            if (FormsOwnership::declared()) {
-                $newOrigin->offsetUnset('owner_scope_key');
-            }
             $newOrigin->saveQuietly();
         }
     }

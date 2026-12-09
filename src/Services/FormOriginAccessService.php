@@ -7,7 +7,6 @@ namespace Nvl\Forms\Services;
 use Nvl\Forms\Models\AllowedOrigin;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Support\FormIdentifier;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 
 /**
  * Resolves host/origin access checks for restricted public forms.
@@ -21,7 +20,6 @@ final class FormOriginAccessService
      */
     public function __construct(
         private readonly OriginMatchingService $originMatcher,
-        private readonly OwnershipBoundary $boundary,
     ) {}
 
     /**
@@ -29,7 +27,7 @@ final class FormOriginAccessService
      */
     public function isOriginAllowed(Form|string $form, string $origin): bool
     {
-        $formModel = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->findOrFail(FormIdentifier::of($form, Form::class));
+        $formModel = FormModelRegistry::query()->findOrFail(FormIdentifier::of($form, Form::class));
 
         if (! $formModel->restrict_public_access) {
             return true;
@@ -43,7 +41,7 @@ final class FormOriginAccessService
      */
     public function resolveMatchingOrigin(Form|string $form, string $origin): ?AllowedOrigin
     {
-        $formModel = $this->boundary->query(FormModelRegistry::query(), 'forms.forms')->findOrFail(FormIdentifier::of($form, Form::class));
+        $formModel = FormModelRegistry::query()->findOrFail(FormIdentifier::of($form, Form::class));
         $formModel->loadMissing('allowedOrigins');
 
         /** @var ?AllowedOrigin $matched */

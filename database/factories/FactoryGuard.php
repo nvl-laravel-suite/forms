@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 namespace Nvl\Forms\Database\Factories;
 
-use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use InvalidArgumentException;
-use Nvl\Forms\Ownership\FormsOwnership;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
-use Nvl\Support\Ownership\Services\OwnershipResourceRegistry;
 
 /**
- * Checks fixture identities against native persistence and tenant admission.
+ * Checks fixture identities against native persistence.
  *
  * @internal
  */
@@ -39,11 +35,6 @@ final class FactoryGuard
         }
         if ($parent->getConnection() !== $child->getConnection()) {
             throw new InvalidArgumentException('Factory parents and children require the same effective connection.');
-        }
-        if (FormsOwnership::declared()) {
-            $container = Container::getInstance();
-            $resource = $container->make(OwnershipResourceRegistry::class)->forModel($parent);
-            $container->make(OwnershipBoundary::class)->assertRecord($parent, $resource->key);
         }
     }
 
@@ -72,19 +63,10 @@ final class FactoryGuard
         return $owner;
     }
 
-    /** Apply admitted root ownership without activating or adopting Tenancy. */
-    public static function root(Model $model, string $resource): void
-    {
-        if (FormsOwnership::declared()) {
-            $model->forceFill(Container::getInstance()->make(OwnershipBoundary::class)->attributes($resource));
-        }
-    }
-
-    /** Copy persisted parent ownership after native admission. */
+    /** Copy persisted parent validation. */
     public static function inherit(Model $model, Model $parent, bool $withOwnershipKey = false): void
     {
         self::parent($parent, $model);
-
     }
 
     private function __construct() {}

@@ -7,7 +7,6 @@ namespace Nvl\Forms\Services;
 use Nvl\Forms\Contracts\FormSpamDetector;
 use Nvl\Forms\Models\Form;
 use Nvl\Forms\Models\FormRateLimit;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
 
 /**
  * Stateless service for evaluating spam signals in form submissions.
@@ -23,9 +22,6 @@ use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
  */
 final class FormSpamDetectionService implements FormSpamDetector
 {
-    /** Create the tenant-aware detector. */
-    public function __construct(private readonly OwnershipBoundary $boundary) {}
-
     /** @var array<int, string> Spam keywords to detect in text fields */
     private const SPAM_KEYWORDS = [
         'viagra', 'casino', 'loan', 'mortgage', 'bitcoin',
@@ -192,7 +188,7 @@ final class FormSpamDetectionService implements FormSpamDetector
             $flags['suspicious_user_agent'] = $userAgent ?? 'empty';
         }
 
-        $record = $rateLimit ?? $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('form_id', $form->id)
+        $record = $rateLimit ?? FormRateLimit::query()->where('form_id', $form->id)
             ->where('ip_address', $ipAddress)
             ->first();
 
@@ -200,7 +196,7 @@ final class FormSpamDetectionService implements FormSpamDetector
             $flags['ip_reputation'] = (int) $record->violation_count;
         }
 
-        $recentSubmissions = (int) $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('ip_address', $ipAddress)
+        $recentSubmissions = (int) FormRateLimit::query()->where('ip_address', $ipAddress)
             ->where('window_start', '>=', now()->subHour())
             ->sum('submission_count');
 
@@ -375,7 +371,7 @@ final class FormSpamDetectionService implements FormSpamDetector
     ): int {
         $score = 0;
 
-        $record = $rateLimit ?? $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('form_id', $form->id)
+        $record = $rateLimit ?? FormRateLimit::query()->where('form_id', $form->id)
             ->where('ip_address', $ipAddress)
             ->first();
 
@@ -386,7 +382,7 @@ final class FormSpamDetectionService implements FormSpamDetector
         }
 
         // Rapid submissions across all forms from this IP
-        $recentSubmissions = (int) $this->boundary->query(FormRateLimit::query(), 'forms.rates')->where('ip_address', $ipAddress)
+        $recentSubmissions = (int) FormRateLimit::query()->where('ip_address', $ipAddress)
             ->where('window_start', '>=', now()->subHour())
             ->sum('submission_count');
 
