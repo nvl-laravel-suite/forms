@@ -26,7 +26,7 @@ Existing lifecycle/privacy mutation branches and export completion decide public
 
 Factories accept native Form/FormEntry/Authenticatable inputs only to snapshot scalar event fields; those input models are not retained.
 
-Actor/owner identifiers do not grant access. Listeners must preserve the captured ownership and apply their own authorization when reading storage. Readonly payload fields and native value objects are schema facts; public constructors with mixed arrays do not create a new recursive sanitization boundary. Package producer shapes are documented below; hosts must not attach models, mutable service objects or private arbitrary data.
+Actor/owner identifiers do not grant access. Listeners must apply their own authorization when reading storage. Readonly payload fields and native value objects are schema facts; public constructors with mixed arrays do not create a new recursive sanitization boundary. Package producer shapes are documented below; hosts must not attach models, mutable service objects or private arbitrary data.
 
 ## Canonical events
 
@@ -115,4 +115,4 @@ Producers and exact scheduling connection expressions (variables are resolved in
 
 ## Consumer event assertions
 
-Use canonical FormChanged and FormEntryChanged classes with Laravel event fakes and listeners. Legacy aliases and listener bridges are removed. Drain old queued model-bearing payloads and restart workers before upgrade. Source commit, rollback, native ownership and sanitized payload behavior remain covered by the retained package event and Ownership suites.
+Use canonical FormChanged and FormEntryChanged classes with Laravel event fakes and listeners. Legacy aliases and listener bridges are removed. Drain old queued model-bearing payloads and restart workers before upgrade. Source commit, rollback and sanitized payload behavior remain covered by the retained package event suite.

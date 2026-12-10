@@ -26,7 +26,7 @@ implementations if needed; native `scopedIf` bindings preserve them. Resolve ser
 through the container so request/job scoping is retained.
 
 Configure `nvl-forms.models.form` with a concrete `Form` subclass before provider
-boot. Keep its native effective table/connection, UUID identity, casts, ownership
+boot. Keep its native effective table/connection, UUID identity, casts
 and lifecycle hooks. Add behavior with observers/bootable traits and call parent
 implementations when extending inherited hooks. Related fixed models stay native.
 
@@ -57,7 +57,7 @@ Lifecycle keys include `handle`, `translations`, `translation_mode`, `resolvemen
 `type`, `status`, `restrictPublicAccess`, `allowMultipleRegistrations`, `dateRestricted`,
 `availableFrom`, `availableUntil`, `enableHoneypot`, `enableRateLimiting`,
 `rateLimitPerHour`, `requireCsrf`, `corsSettings`, `options`, and `allowedOrigins`.
-Update also requires `expected_revision`; ownership, actor and counter fields are protected.
+Update also requires `expected_revision`; actor and counter fields are protected.
 
 Patch translations by default. `translation_mode='replace'` removes omitted locale
 rows; keep arbitrary nested locale content intact when mapping a consumer DTO.

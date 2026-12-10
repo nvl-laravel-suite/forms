@@ -1272,9 +1272,10 @@ public function validate(?string $token, Nvl\Forms\Models\Form $form, string $si
 @param Form $form
 resolved @param Nvl\Forms\Models\Form $form
 @return bool
-public function validateForHandle(?string $token, string $handle): bool
+public function validateForHandle(?string $token, string $handle, ?string $site=null): bool
 @param (string | null) $token
 @param string $handle
+@param (string | null) $site
 @return bool
 ```
 

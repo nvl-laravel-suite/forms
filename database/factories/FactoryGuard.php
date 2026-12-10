@@ -64,7 +64,7 @@ final class FactoryGuard
     }
 
     /** Copy persisted parent validation. */
-    public static function inherit(Model $model, Model $parent, bool $withOwnershipKey = false): void
+    public static function inherit(Model $model, Model $parent): void
     {
         self::parent($parent, $model);
     }

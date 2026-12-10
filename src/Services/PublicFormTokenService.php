@@ -105,9 +105,10 @@ final class PublicFormTokenService
      *
      * @param  string|null  $token  Token from header
      * @param  string  $handle  Required form handle
-     * @return bool Whether token is valid, not expired, and belongs to the expected handle
+     * @param  string|null  $site  Optional expected site binding
+     * @return bool Whether token is valid, not expired, and belongs to an available form with the expected handle
      */
-    public function validateForHandle(?string $token, string $handle): bool
+    public function validateForHandle(?string $token, string $handle, ?string $site = null): bool
     {
         $payload = $this->validatedPayload($token);
         if ($payload === null) {
@@ -115,14 +116,20 @@ final class PublicFormTokenService
         }
 
         $formId = $payload['form_id'] ?? '';
-        if ($formId === '') {
+        if ($formId === '' || ($payload['v'] ?? null) !== 2) {
             return false;
         }
 
-        return FormModelRegistry::query()
+        if ($site !== null && ($payload['site'] ?? null) !== $site) {
+            return false;
+        }
+
+        $form = FormModelRegistry::query()
             ->whereKey($formId)
             ->where('handle', $handle)
-            ->exists();
+            ->first();
+
+        return $form instanceof Form && $form->isPubliclyAvailableNow();
     }
 
     /**

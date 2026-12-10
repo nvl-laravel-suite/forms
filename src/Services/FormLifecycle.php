@@ -340,7 +340,7 @@ final class FormLifecycle
             'options.showHeader' => ['boolean'],
             'options.showLogo' => ['boolean'],
             'options.submitButtonLabel' => ['nullable', 'string', 'max:100'],
-            'options.successRedirectUrl' => ['nullable', 'string', 'url', 'max:500'],
+            'options.successRedirectUrl' => ['nullable', 'string', 'url:http,https', 'max:500'],
             'options.theme' => ['nullable', 'string', 'in:light,dark,brand'],
             'options.maxWidth' => ['nullable', 'string', 'in:sm,md,lg,xl,2xl'],
             'options.backgroundColor' => ['nullable', 'string', 'max:50'],

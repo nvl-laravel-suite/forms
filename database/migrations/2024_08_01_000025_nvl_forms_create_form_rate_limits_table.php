@@ -24,7 +24,7 @@ return new class extends Migration
     public function up(): void
     {
         if (Schema::connection(PackageStorage::connection('forms'))->hasTable(FormsTables::get(FormsTables::RateLimits))) {
-            throw new LogicException('Existing package table is not owned by this migration. Run nvl:doctor --strict and use nvl:schema:upgrade for a verified legacy installation.');
+            throw new LogicException('Existing package table is not owned by this migration. Disable vendor migrations and run nvl:doctor --strict to inspect existing storage.');
         }
 
         Schema::connection(PackageStorage::connection('forms'))->create(FormsTables::get(FormsTables::RateLimits), function (Blueprint $table) {

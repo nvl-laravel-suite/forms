@@ -35,3 +35,29 @@ test('native form creation rejects unknown and protected attributes', function (
 
     expect(Form::query()->count())->toBe(0);
 })->with(['unknown', 'created_at', 'revision', 'actor', 'options.theme']);
+
+test('successRedirectUrl rejects non-http schemes and accepts http and https URLs', function (string $url): void {
+    expect(fn () => app(FormLifecycle::class)->create([
+        'translations' => ['en' => ['name' => 'Unsafe redirect']],
+        'resolvement' => Resolvement::ENTRIES->value,
+        'type' => FormType::IFRAME->value,
+        'options' => ['successRedirectUrl' => $url],
+    ], formActor()))->toThrow(ValidationException::class);
+
+    expect(Form::query()->count())->toBe(0);
+})->with([
+    'javascript scheme' => ['javascript:alert(1)'],
+    'data scheme' => ['data:text/html,<script>alert(1)</script>'],
+    'ftp scheme' => ['ftp://example.test/file'],
+]);
+
+test('successRedirectUrl accepts https URLs', function (): void {
+    $form = app(FormLifecycle::class)->create([
+        'translations' => ['en' => ['name' => 'Safe redirect']],
+        'resolvement' => Resolvement::ENTRIES->value,
+        'type' => FormType::IFRAME->value,
+        'options' => ['successRedirectUrl' => 'https://example.test/thanks'],
+    ], formActor());
+
+    expect($form->options['successRedirectUrl'] ?? null)->toBe('https://example.test/thanks');
+});

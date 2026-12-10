@@ -58,7 +58,7 @@ The host chooses the transport response for safe validation/domain failures.
 ## Extensions and optional capabilities
 
 Select `nvl-forms.models.form` before providers boot. Extend `Form` while retaining
-native UUIDs, casts, ownership and persistence hooks; use host migrations for added
+native UUIDs, casts and persistence hooks; use host migrations for added
 columns. Fixed entry, translation, origin and receipt records have no model selector.
 
 Bind `FormRateLimiter` and `FormSpamDetector` before package registration when
@@ -86,6 +86,5 @@ Public `get`/`schema` reads do not record views. Management `details` can use
 `recordView: false`; hosts explicitly recording public views must throttle them.
 
 Test direct service authority, revision conflicts, translation modes, public
-protection, retries, custom receipts, privacy and rollback. For owned hosts include
-canonical origin/site binding and fresh callbacks. Use [usage](references/usage.md)
+protection, retries, custom receipts, privacy and rollback. Use [usage](references/usage.md)
 for the exact integration choices; report only verification actually performed.

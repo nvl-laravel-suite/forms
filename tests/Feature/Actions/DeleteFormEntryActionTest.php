@@ -1,9 +1,12 @@
 <?php
 
 declare(strict_types=1);
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Nvl\Forms\Contracts\FormEntryDeletionPolicy;
 use Nvl\Forms\Definitions\Tables\FormsTables;
 use Nvl\Forms\Events\FormEntryChanged;
@@ -71,5 +74,23 @@ test('cancelled entry deletion preserves counters and emits no deletion event', 
     });
     expect(fn () => app(FormEntries::class)->delete($entry, actor: formActor()))->toThrow(Exception::class);
     expect($form->fresh()->submissions_count)->toBe(1)->and($deletionEvents)->toBe(0);
+    $this->assertDatabaseHas(FormsTables::Entries, ['id' => $entry->id]);
+});
+test('delete form entry enforces Gate delete policy with AuthorizationException even when actor lacks a can method', function (): void {
+    $form = Form::factory()->create(['submissions_count' => 1]);
+    $entry = FormEntry::factory()->for($form)->create(['is_spam' => false]);
+    $actor = new GenericUser(['id' => 99]);
+
+    $denyingPolicy = new class
+    {
+        public function delete(Authenticatable $user, FormEntry $formEntry): bool
+        {
+            return false;
+        }
+    };
+    Gate::policy(FormEntry::class, $denyingPolicy::class);
+
+    expect(fn () => app(FormEntries::class)->delete($entry, actor: $actor))
+        ->toThrow(AuthorizationException::class);
     $this->assertDatabaseHas(FormsTables::Entries, ['id' => $entry->id]);
 });

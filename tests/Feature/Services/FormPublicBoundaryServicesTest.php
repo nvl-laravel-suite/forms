@@ -173,3 +173,22 @@ test('public token lifetime is capped and defaulted by the configured ttl', func
         ->and($service->issuedAt($longLived, $form))->toBeNull()
         ->and($service->validate($capped, $form))->toBeTrue();
 });
+test('validateForHandle rejects tokens when the form is no longer publicly available or site mismatches', function (): void {
+    $form = Form::factory()->create(['handle' => 'handle-availability-form', 'status' => FormStatus::ACTIVE]);
+    $service = app(PublicFormTokenService::class);
+    $token = $service->issue($form, now()->addMinutes(5), 'storefront');
+
+    expect($service->validateForHandle($token, 'handle-availability-form', 'storefront'))->toBeTrue()
+        ->and($service->validateForHandle($token, 'handle-availability-form', 'other-site'))->toBeFalse();
+
+    $form->update(['status' => FormStatus::ARCHIVED]);
+    expect($service->validateForHandle($token, 'handle-availability-form', 'storefront'))->toBeFalse();
+
+    $form->update([
+        'status' => FormStatus::ACTIVE,
+        'date_restricted' => true,
+        'available_from' => now()->addHour(),
+        'available_until' => null,
+    ]);
+    expect($service->validateForHandle($token, 'handle-availability-form', 'storefront'))->toBeFalse();
+});

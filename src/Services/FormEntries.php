@@ -155,9 +155,8 @@ final class FormEntries
      */
     private function deleteFormEntryValidateCanDelete(FormEntry $formEntry, ?Authenticatable $actor = null): void
     {
-        // Check if user has permission to delete this entry
-        if ($actor !== null && method_exists($actor, 'can') && ! $actor->can('delete', $formEntry)) {
-            throw new Exception((string) trans('nvl-forms::forms/shared.messages.error.permission_denied'));
+        if ($actor !== null) {
+            Gate::forUser($actor)->authorize('delete', $formEntry);
         }
         $this->deletionPolicy->authorize($formEntry, $actor);
     }
