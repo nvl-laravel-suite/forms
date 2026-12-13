@@ -7,6 +7,7 @@ namespace Nvl\Forms\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -77,8 +78,10 @@ class AllowedOrigin extends Model
 
     /**
      * Create a new factory instance for the model.
+     *
+     * @return AllowedOriginFactory
      */
-    protected static function newFactory(): AllowedOriginFactory
+    protected static function newFactory(): Factory
     {
         return AllowedOriginFactory::new();
     }

@@ -6,6 +6,7 @@ namespace Nvl\Forms\Models;
 
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -115,8 +116,10 @@ class FormAnalytic extends Model
      * Return the package's runtime fixture factory.
      *
      * @internal
+     *
+     * @return FormAnalyticFactory
      */
-    protected static function newFactory(): FormAnalyticFactory
+    protected static function newFactory(): Factory
     {
         return FormAnalyticFactory::new();
     }

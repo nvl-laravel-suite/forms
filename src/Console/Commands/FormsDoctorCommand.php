@@ -14,7 +14,8 @@ final class FormsDoctorCommand extends Command
 {
     protected $signature = 'nvl:forms:doctor
         {--strict : Treat warnings as failures}
-        {--format=text : Output format: text or json}';
+        {--format=text : Output format: text or json}
+        {--json : Shorthand for --format=json}';
 
     protected $description = 'Inspect Forms schema, authorization, security and privacy bindings';
 
@@ -22,7 +23,7 @@ final class FormsDoctorCommand extends Command
     {
         $checks = $doctor->inspect();
 
-        if ($this->option('format') === 'json') {
+        if ((bool) $this->option('json') || $this->option('format') === 'json') {
             $this->line((string) json_encode([
                 'package' => 'nvl/forms',
                 'healthy' => ! $this->hasFailures($checks),
